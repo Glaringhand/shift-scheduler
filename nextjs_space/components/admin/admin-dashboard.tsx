@@ -99,7 +99,7 @@ export function AdminDashboard() {
   ];
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-background">
       <Header />
       
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -107,8 +107,8 @@ export function AdminDashboard() {
         <QuickStats />
 
         {/* Navigation Tabs */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 mb-6">
-          <div className="border-b border-gray-200">
+        <div className="neu-card mb-6">
+          <div className="border-b border-border/50">
             <nav className="flex space-x-8 px-6" aria-label="Tabs">
               {tabs.map((tab) => {
                 const Icon = tab.icon;
@@ -118,9 +118,9 @@ export function AdminDashboard() {
                     onClick={() => setActiveTab(tab.id)}
                     className={`${
                       activeTab === tab.id
-                        ? 'border-blue-500 text-blue-600'
-                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                    } whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2`}
+                        ? 'border-primary text-primary'
+                        : 'border-transparent text-muted-foreground hover:text-foreground hover:border-muted'
+                    } whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 transition-colors`}
                   >
                     <Icon className="w-4 h-4" />
                     {tab.label}
@@ -137,15 +137,15 @@ export function AdminDashboard() {
                 {/* Schedule Actions */}
                 <div className="flex items-center justify-between flex-wrap gap-4">
                   <div className="flex items-center gap-4">
-                    <h2 className="text-lg font-semibold text-gray-900">
+                    <h2 className="text-lg font-semibold text-foreground">
                       Weekly Schedule
                     </h2>
                     <div className="flex items-center gap-2">
-                      <Filter className="w-4 h-4 text-gray-400" />
+                      <Filter className="w-4 h-4 text-muted-foreground" />
                       <select
                         value={selectedEmployeeFilter || ''}
                         onChange={(e) => setSelectedEmployeeFilter(e.target.value || null)}
-                        className="text-sm border border-gray-300 rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        className="neu-input text-sm px-3 py-2"
                       >
                         <option value="">All Employees</option>
                         {/* Employee options will be populated from API */}
@@ -155,7 +155,7 @@ export function AdminDashboard() {
                   
                   <button
                     onClick={() => setShiftModal({ isOpen: true })}
-                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors"
+                    className="neu-button text-primary px-4 py-2 flex items-center gap-2"
                   >
                     <Plus className="w-4 h-4" />
                     Add Shift
@@ -179,19 +179,19 @@ export function AdminDashboard() {
             {activeTab === 'employees' && (
               <div className="space-y-6">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-semibold text-gray-900">
+                  <h2 className="text-lg font-semibold text-foreground">
                     Employee Management
                   </h2>
                   <button
                     onClick={() => setEmployeeModal({ isOpen: true })}
-                    className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg flex items-center gap-2 transition-colors"
+                    className="neu-button text-primary px-4 py-2 flex items-center gap-2"
                   >
                     <Plus className="w-4 h-4" />
                     Add Employee
                   </button>
                 </div>
                 {/* Employee list component will go here */}
-                <div className="text-center py-12 text-gray-500">
+                <div className="text-center py-12 text-muted-foreground neu-flat p-8 rounded-xl">
                   Employee management interface coming soon...
                 </div>
               </div>
@@ -199,7 +199,7 @@ export function AdminDashboard() {
 
             {activeTab === 'requests' && (
               <div className="space-y-6">
-                <h2 className="text-lg font-semibold text-gray-900">
+                <h2 className="text-lg font-semibold text-foreground">
                   Time-off Requests
                 </h2>
                 <TimeOffRequests />

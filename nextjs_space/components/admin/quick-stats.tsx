@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -80,10 +81,10 @@ export function QuickStats() {
 
   const getColorClasses = (color: string) => {
     const colors = {
-      blue: 'bg-blue-50 text-blue-600 border-blue-200',
-      green: 'bg-green-50 text-green-600 border-green-200',
-      yellow: 'bg-yellow-50 text-yellow-600 border-yellow-200',
-      purple: 'bg-purple-50 text-purple-600 border-purple-200',
+      blue: 'text-blue-600',
+      green: 'text-green-600',
+      yellow: 'text-yellow-600',
+      purple: 'text-purple-600',
     };
     return colors[color as keyof typeof colors] || colors.blue;
   };
@@ -92,13 +93,13 @@ export function QuickStats() {
     return (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 animate-pulse">
+          <div key={i} className="neu-card p-6 animate-pulse">
             <div className="flex items-center justify-between">
-              <div>
-                <div className="h-4 bg-gray-200 rounded w-24 mb-2"></div>
-                <div className="h-8 bg-gray-200 rounded w-16"></div>
+              <div className="flex-1">
+                <div className="h-4 bg-muted rounded w-24 mb-2"></div>
+                <div className="h-8 bg-muted rounded w-16"></div>
               </div>
-              <div className="h-12 w-12 bg-gray-200 rounded-lg"></div>
+              <div className="h-14 w-14 bg-muted rounded-xl neu-pressed"></div>
             </div>
           </div>
         ))}
@@ -113,15 +114,15 @@ export function QuickStats() {
         return (
           <div
             key={stat.title}
-            className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow"
+            className="neu-card p-6 hover:shadow-lg transition-all cursor-pointer"
           >
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm text-gray-600 mb-1">{stat.title}</p>
-                <p className="text-3xl font-bold text-gray-900">{stat.value}</p>
+                <p className="text-sm text-muted-foreground mb-1 font-medium">{stat.title}</p>
+                <p className="text-3xl font-bold text-foreground">{stat.value}</p>
               </div>
-              <div className={`w-12 h-12 rounded-lg border flex items-center justify-center ${getColorClasses(stat.color)}`}>
-                <Icon className="w-6 h-6" />
+              <div className={`w-14 h-14 rounded-xl neu-pressed flex items-center justify-center ${getColorClasses(stat.color)}`}>
+                <Icon className="w-7 h-7" />
               </div>
             </div>
           </div>

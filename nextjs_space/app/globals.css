@@ -1,76 +1,295 @@
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
- 
+
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
-
-    --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
- 
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
- 
-    --primary: 222.2 47.4% 11.2%;
+    /* Neumorphic color palette - soft grays and pastels */
+    --background: 225 15% 93%;
+    --foreground: 222 47% 20%;
+    
+    --card: 225 15% 93%;
+    --card-foreground: 222 47% 20%;
+    
+    --popover: 225 15% 95%;
+    --popover-foreground: 222 47% 20%;
+    
+    --primary: 222 47% 35%;
     --primary-foreground: 210 40% 98%;
- 
-    --secondary: 210 40% 96.1%;
-    --secondary-foreground: 222.2 47.4% 11.2%;
- 
-    --muted: 210 40% 96.1%;
-    --muted-foreground: 215.4 16.3% 46.9%;
- 
-    --accent: 210 40% 96.1%;
-    --accent-foreground: 222.2 47.4% 11.2%;
- 
-    --destructive: 0 84.2% 60.2%;
+    
+    --secondary: 217 32% 82%;
+    --secondary-foreground: 222 47% 20%;
+    
+    --muted: 220 14% 88%;
+    --muted-foreground: 220 9% 45%;
+    
+    --accent: 217 32% 82%;
+    --accent-foreground: 222 47% 20%;
+    
+    --destructive: 0 62% 60%;
     --destructive-foreground: 210 40% 98%;
-
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 222.2 84% 4.9%;
- 
-    --radius: 0.5rem;
+    
+    --border: 220 13% 85%;
+    --input: 220 13% 85%;
+    --ring: 222 47% 35%;
+    
+    --radius: 1rem;
+    
+    /* Neumorphic shadow variables */
+    --shadow-light: rgba(255, 255, 255, 0.9);
+    --shadow-dark: rgba(174, 183, 194, 0.4);
+    --shadow-inset-light: rgba(255, 255, 255, 0.7);
+    --shadow-inset-dark: rgba(174, 183, 194, 0.5);
   }
- 
+
   .dark {
-    --background: 222.2 84% 4.9%;
+    --background: 222 47% 11%;
     --foreground: 210 40% 98%;
- 
-    --card: 222.2 84% 4.9%;
+    
+    --card: 222 47% 15%;
     --card-foreground: 210 40% 98%;
- 
-    --popover: 222.2 84% 4.9%;
+    
+    --popover: 222 47% 15%;
     --popover-foreground: 210 40% 98%;
- 
-    --primary: 210 40% 98%;
-    --primary-foreground: 222.2 47.4% 11.2%;
- 
-    --secondary: 217.2 32.6% 17.5%;
+    
+    --primary: 217 91% 60%;
+    --primary-foreground: 222 47% 11%;
+    
+    --secondary: 217 32% 17%;
     --secondary-foreground: 210 40% 98%;
- 
-    --muted: 217.2 32.6% 17.5%;
-    --muted-foreground: 215 20.2% 65.1%;
- 
-    --accent: 217.2 32.6% 17.5%;
+    
+    --muted: 217 32% 17%;
+    --muted-foreground: 215 20% 65%;
+    
+    --accent: 217 32% 17%;
     --accent-foreground: 210 40% 98%;
- 
-    --destructive: 0 62.8% 30.6%;
+    
+    --destructive: 0 62% 60%;
     --destructive-foreground: 210 40% 98%;
- 
-    --border: 217.2 32.6% 17.5%;
-    --input: 217.2 32.6% 17.5%;
-    --ring: 212.7 26.8% 83.9%;
+    
+    --border: 217 32% 17%;
+    --input: 217 32% 17%;
+    --ring: 217 91% 60%;
+    
+    /* Dark mode neumorphic shadows */
+    --shadow-light: rgba(255, 255, 255, 0.05);
+    --shadow-dark: rgba(0, 0, 0, 0.5);
+    --shadow-inset-light: rgba(255, 255, 255, 0.03);
+    --shadow-inset-dark: rgba(0, 0, 0, 0.6);
   }
 }
- 
+
 @layer base {
   * {
     @apply border-border;
   }
   body {
     @apply bg-background text-foreground;
+    font-feature-settings: "rlig" 1, "calt" 1;
+  }
+}
+
+@layer components {
+  /* Neumorphic raised effect */
+  .neu-raised {
+    background: hsl(var(--background));
+    box-shadow: 
+      8px 8px 16px var(--shadow-dark),
+      -8px -8px 16px var(--shadow-light);
+    border-radius: var(--radius);
+    transition: all 0.3s ease;
+  }
+  
+  .neu-raised:hover {
+    box-shadow: 
+      6px 6px 12px var(--shadow-dark),
+      -6px -6px 12px var(--shadow-light);
+  }
+  
+  .neu-raised:active {
+    box-shadow: 
+      inset 4px 4px 8px var(--shadow-inset-dark),
+      inset -4px -4px 8px var(--shadow-inset-light);
+  }
+  
+  /* Neumorphic pressed/inset effect */
+  .neu-pressed {
+    background: hsl(var(--background));
+    box-shadow: 
+      inset 6px 6px 12px var(--shadow-inset-dark),
+      inset -6px -6px 12px var(--shadow-inset-light);
+    border-radius: var(--radius);
+  }
+  
+  /* Neumorphic flat effect (subtle) */
+  .neu-flat {
+    background: hsl(var(--background));
+    box-shadow: 
+      4px 4px 8px var(--shadow-dark),
+      -4px -4px 8px var(--shadow-light);
+    border-radius: var(--radius);
+    transition: all 0.2s ease;
+  }
+  
+  /* Neumorphic card */
+  .neu-card {
+    background: hsl(var(--card));
+    box-shadow: 
+      10px 10px 20px var(--shadow-dark),
+      -10px -10px 20px var(--shadow-light);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+  }
+  
+  /* Neumorphic button */
+  .neu-button {
+    background: hsl(var(--background));
+    box-shadow: 
+      6px 6px 12px var(--shadow-dark),
+      -6px -6px 12px var(--shadow-light);
+    border-radius: calc(var(--radius) * 0.75);
+    transition: all 0.2s ease;
+    border: none;
+  }
+  
+  .neu-button:hover {
+    box-shadow: 
+      4px 4px 8px var(--shadow-dark),
+      -4px -4px 8px var(--shadow-light);
+  }
+  
+  .neu-button:active {
+    box-shadow: 
+      inset 3px 3px 6px var(--shadow-inset-dark),
+      inset -3px -3px 6px var(--shadow-inset-light);
+  }
+  
+  /* Neumorphic input */
+  .neu-input {
+    background: hsl(var(--background));
+    box-shadow: 
+      inset 4px 4px 8px var(--shadow-inset-dark),
+      inset -4px -4px 8px var(--shadow-inset-light);
+    border-radius: calc(var(--radius) * 0.5);
+    border: none;
+    padding: 0.75rem 1rem;
+  }
+  
+  .neu-input:focus {
+    box-shadow: 
+      inset 3px 3px 6px var(--shadow-inset-dark),
+      inset -3px -3px 6px var(--shadow-inset-light),
+      0 0 0 2px hsl(var(--ring) / 0.2);
+    outline: none;
+  }
+  
+  /* Neumorphic toggle/switch */
+  .neu-toggle {
+    background: hsl(var(--muted));
+    box-shadow: 
+      inset 4px 4px 8px var(--shadow-inset-dark),
+      inset -4px -4px 8px var(--shadow-inset-light);
+    border-radius: 9999px;
+    transition: all 0.3s ease;
+  }
+  
+  .neu-toggle-active {
+    background: hsl(var(--primary) / 0.2);
+    box-shadow: 
+      inset 4px 4px 8px var(--shadow-inset-dark),
+      inset -4px -4px 8px var(--shadow-inset-light);
+  }
+  
+  .neu-toggle-thumb {
+    background: hsl(var(--background));
+    box-shadow: 
+      3px 3px 6px var(--shadow-dark),
+      -3px -3px 6px var(--shadow-light);
+    border-radius: 9999px;
+  }
+  
+  /* Neumorphic badge */
+  .neu-badge {
+    background: hsl(var(--muted));
+    box-shadow: 
+      3px 3px 6px var(--shadow-dark),
+      -3px -3px 6px var(--shadow-light);
+    border-radius: calc(var(--radius) * 0.5);
+    padding: 0.25rem 0.75rem;
+  }
+  
+  /* Neumorphic modal/dialog */
+  .neu-modal {
+    background: hsl(var(--background));
+    box-shadow: 
+      15px 15px 30px var(--shadow-dark),
+      -15px -15px 30px var(--shadow-light);
+    border-radius: var(--radius);
+  }
+  
+  /* Shift card neumorphic styling */
+  .neu-shift-card {
+    background: linear-gradient(145deg, hsl(var(--background)), hsl(var(--muted)));
+    box-shadow: 
+      5px 5px 10px var(--shadow-dark),
+      -5px -5px 10px var(--shadow-light);
+    border-radius: calc(var(--radius) * 0.5);
+    transition: all 0.2s ease;
+  }
+  
+  .neu-shift-card:hover {
+    box-shadow: 
+      7px 7px 14px var(--shadow-dark),
+      -7px -7px 14px var(--shadow-light);
+    transform: translateY(-1px);
+  }
+  
+  .neu-shift-card.selected {
+    box-shadow: 
+      inset 4px 4px 8px var(--shadow-inset-dark),
+      inset -4px -4px 8px var(--shadow-inset-light);
+  }
+  
+  /* Calendar cell neumorphic styling */
+  .neu-calendar-cell {
+    background: hsl(var(--background));
+    box-shadow: 
+      inset 2px 2px 4px var(--shadow-inset-dark),
+      inset -2px -2px 4px var(--shadow-inset-light);
+    border-radius: calc(var(--radius) * 0.25);
+  }
+  
+  /* Scrollbar neumorphic styling */
+  .neu-scrollbar::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  
+  .neu-scrollbar::-webkit-scrollbar-track {
+    background: hsl(var(--background));
+    box-shadow: 
+      inset 2px 2px 4px var(--shadow-inset-dark),
+      inset -2px -2px 4px var(--shadow-inset-light);
+    border-radius: 6px;
+  }
+  
+  .neu-scrollbar::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted));
+    box-shadow: 
+      2px 2px 4px var(--shadow-dark),
+      -2px -2px 4px var(--shadow-light);
+    border-radius: 6px;
+  }
+  
+  .neu-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.3);
+  }
+}
+
+/* Additional utility classes */
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
   }
 }

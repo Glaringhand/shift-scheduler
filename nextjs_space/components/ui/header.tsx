@@ -1,4 +1,5 @@
 
+
 'use client';
 
 import { signOut, useSession } from 'next-auth/react';
@@ -22,16 +23,16 @@ export function Header() {
   };
 
   return (
-    <header className="bg-white border-b border-gray-200 sticky top-0 z-50">
+    <header className="neu-flat border-b border-border/50 sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           {/* Logo and Title */}
           <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-blue-600 rounded-lg flex items-center justify-center">
-                <Calendar className="w-5 h-5 text-white" />
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 neu-raised rounded-xl flex items-center justify-center">
+                <Calendar className="w-5 h-5 text-primary" />
               </div>
-              <h1 className="text-xl font-bold text-gray-900 hidden sm:block">
+              <h1 className="text-xl font-bold text-foreground hidden sm:block">
                 Shift Scheduler
               </h1>
             </div>
@@ -42,29 +43,29 @@ export function Header() {
             {/* User Info */}
             <div className="flex items-center gap-3">
               <div className="text-right">
-                <p className="text-sm font-medium text-gray-900">
+                <p className="text-sm font-medium text-foreground">
                   {session?.user?.name}
                 </p>
-                <p className="text-xs text-gray-500 capitalize">
+                <p className="text-xs text-muted-foreground capitalize">
                   {session?.user?.role?.toLowerCase()}
                 </p>
               </div>
-              <div className="w-8 h-8 bg-gray-100 rounded-full flex items-center justify-center">
-                <User className="w-4 h-4 text-gray-600" />
+              <div className="w-10 h-10 neu-pressed rounded-full flex items-center justify-center">
+                <User className="w-5 h-5 text-primary" />
               </div>
             </div>
 
             {/* Actions */}
             <div className="flex items-center gap-2">
-              <button className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
+              <button className="neu-button p-2.5 text-muted-foreground hover:text-primary">
                 <Bell className="w-5 h-5" />
               </button>
-              <button className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors">
+              <button className="neu-button p-2.5 text-muted-foreground hover:text-primary">
                 <Settings className="w-5 h-5" />
               </button>
               <button
                 onClick={handleSignOut}
-                className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                className="neu-button p-2.5 text-muted-foreground hover:text-destructive"
               >
                 <LogOut className="w-5 h-5" />
               </button>
@@ -74,7 +75,7 @@ export function Header() {
           {/* Mobile Menu Button */}
           <button
             onClick={() => setIsMenuOpen(!isMenuOpen)}
-            className="md:hidden p-2 text-gray-400 hover:text-gray-600"
+            className="md:hidden neu-button p-2.5 text-muted-foreground"
           >
             {isMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -82,33 +83,33 @@ export function Header() {
 
         {/* Mobile Menu */}
         {isMenuOpen && (
-          <div className="md:hidden border-t border-gray-200 py-4">
+          <div className="md:hidden border-t border-border/50 py-4">
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center">
-                <User className="w-5 h-5 text-gray-600" />
+              <div className="w-10 h-10 neu-pressed rounded-full flex items-center justify-center">
+                <User className="w-5 h-5 text-primary" />
               </div>
               <div>
-                <p className="text-sm font-medium text-gray-900">
+                <p className="text-sm font-medium text-foreground">
                   {session?.user?.name}
                 </p>
-                <p className="text-xs text-gray-500 capitalize">
+                <p className="text-xs text-muted-foreground capitalize">
                   {session?.user?.role?.toLowerCase()}
                 </p>
               </div>
             </div>
             
             <div className="flex gap-2">
-              <button className="flex-1 flex items-center justify-center gap-2 p-3 text-gray-600 hover:bg-gray-50 rounded-lg">
+              <button className="flex-1 neu-button flex items-center justify-center gap-2 p-3 text-foreground">
                 <Bell className="w-4 h-4" />
                 <span className="text-sm">Notifications</span>
               </button>
-              <button className="flex-1 flex items-center justify-center gap-2 p-3 text-gray-600 hover:bg-gray-50 rounded-lg">
+              <button className="flex-1 neu-button flex items-center justify-center gap-2 p-3 text-foreground">
                 <Settings className="w-4 h-4" />
                 <span className="text-sm">Settings</span>
               </button>
               <button
                 onClick={handleSignOut}
-                className="flex-1 flex items-center justify-center gap-2 p-3 text-red-600 hover:bg-red-50 rounded-lg"
+                className="flex-1 neu-button flex items-center justify-center gap-2 p-3 text-destructive"
               >
                 <LogOut className="w-4 h-4" />
                 <span className="text-sm">Sign Out</span>
