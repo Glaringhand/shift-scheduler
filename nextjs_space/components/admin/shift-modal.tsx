@@ -223,8 +223,14 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (!formData.date || !formData.startTime || !formData.endTime || !formData.employeeId || !formData.positionId) {
+    if (!formData.date || !formData.startTime || !formData.endTime || !formData.employeeId) {
       toast.error('Please fill in all required fields');
+      return;
+    }
+
+    if (!formData.positionId) {
+      const selectedEmployee = employees.find(emp => emp.id === formData.employeeId);
+      toast.error(`Cannot create shift: ${selectedEmployee?.name || 'This employee'} does not have a position assigned. Please assign a position in the employee settings first.`);
       return;
     }
 
@@ -378,20 +384,27 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
               <select
                 value={formData.employeeId}
                 onChange={(e) => setFormData({ ...formData, employeeId: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent ${
+                  formData.employeeId && !formData.positionId ? 'border-red-300 bg-red-50' : 'border-gray-300'
+                }`}
                 required
               >
                 <option value="">Select employee...</option>
                 {employees?.map((employee) => (
                   <option key={employee?.id} value={employee?.id}>
-                    {employee?.name} - {employee?.position?.name || 'No Position'} ({employee?.email})
+                    {employee?.name} - {employee?.position?.name || '⚠️ No Position'} ({employee?.email})
                   </option>
                 ))}
               </select>
               {formData.employeeId && formData.positionId && (
-                <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
+                <p className="text-xs text-green-600 mt-1 flex items-center gap-1">
                   <MapPin className="w-3 h-3" />
                   Position: {positions?.find(p => p.id === formData.positionId)?.name || 'Loading...'}
+                </p>
+              )}
+              {formData.employeeId && !formData.positionId && (
+                <p className="text-xs text-red-600 mt-1 flex items-center gap-1">
+                  ⚠️ This employee needs a position assigned before creating shifts. Edit their profile in the Employees tab.
                 </p>
               )}
             </div>
