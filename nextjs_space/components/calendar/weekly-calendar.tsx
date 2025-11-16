@@ -1,8 +1,8 @@
 
 'use client';
 
-import { useState, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Edit, Trash2, Clock, User } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { ChevronLeft, ChevronRight, Plus, Edit, Trash2, Clock, User, Calendar as CalendarIcon, Copy } from 'lucide-react';
 import { formatDate, getWeekDates, formatTime, getPayPeriodWeekLabel } from '@/lib/utils';
 import { useSession } from 'next-auth/react';
 import toast from 'react-hot-toast';
@@ -59,9 +59,18 @@ export function WeeklyCalendar({
   const [selectedShifts, setSelectedShifts] = useState<Set<string>>(new Set());
   const [draggedShift, setDraggedShift] = useState<Shift | null>(null);
   const [bulkActionMode, setBulkActionMode] = useState(false);
+  const [unassignedShifts, setUnassignedShifts] = useState<Shift[]>([]);
+  const [availableShifts, setAvailableShifts] = useState<Shift[]>([]);
+  const [showWeekPicker, setShowWeekPicker] = useState(false);
+  const [showCopyWeekPicker, setShowCopyWeekPicker] = useState(false);
+  const [viewRange, setViewRange] = useState<'week' | 'payPeriod' | 'month'>('week');
+  const weekPickerRef = useRef<HTMLDivElement>(null);
+  const copyPickerRef = useRef<HTMLDivElement>(null);
 
   const weekDates = getWeekDates(currentWeek);
   const isAdmin = session?.user?.role === 'ADMIN';
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
 
   const fetchShifts = async () => {
     try {
@@ -220,18 +229,21 @@ export function WeeklyCalendar({
       return;
     }
 
-    const daysToAdd = prompt('How many days ahead should the shifts be copied? (e.g., 7 for next week)');
-    
-    if (!daysToAdd || isNaN(parseInt(daysToAdd))) {
-      return;
-    }
+    // Show calendar picker instead of prompt
+    setShowCopyWeekPicker(true);
+  };
 
+  const copyShiftsToWeek = async (targetWeekStart: Date) => {
     const firstShift = shifts.find(s => selectedShifts.has(s.id));
     if (!firstShift) return;
 
+    // Calculate day offset from source shift to target week
     const originalDate = new Date(firstShift.date);
+    const originalWeekStart = getWeekDates(originalDate)[0];
+    const daysDiff = Math.floor((targetWeekStart.getTime() - originalWeekStart.getTime()) / (1000 * 60 * 60 * 24));
+
     const targetDate = new Date(originalDate);
-    targetDate.setDate(originalDate.getDate() + parseInt(daysToAdd));
+    targetDate.setDate(originalDate.getDate() + daysDiff);
 
     try {
       const response = await fetch('/api/shifts/bulk-copy', {
@@ -249,6 +261,7 @@ export function WeeklyCalendar({
         toast.success(data.message);
         setSelectedShifts(new Set());
         setBulkActionMode(false);
+        setShowCopyWeekPicker(false);
         fetchShifts();
       } else {
         toast.error(data.error || 'Failed to copy shifts');
@@ -343,6 +356,70 @@ export function WeeklyCalendar({
     return employeeShifts?.reduce((total, shift) => total + (shift.totalHours || 0), 0) || 0;
   };
 
+  // Calendar helper functions
+  const generateCalendarDays = (month: Date) => {
+    const year = month.getFullYear();
+    const monthIndex = month.getMonth();
+    const firstDay = new Date(year, monthIndex, 1);
+    const lastDay = new Date(year, monthIndex + 1, 0);
+    const startDate = new Date(firstDay);
+    startDate.setDate(startDate.getDate() - startDate.getDay());
+    
+    const days = [];
+    const current = new Date(startDate);
+    
+    while (current <= lastDay || current.getDay() !== 0) {
+      days.push(new Date(current));
+      current.setDate(current.getDate() + 1);
+      if (days.length >= 42) break;
+    }
+    
+    return days;
+  };
+
+  const isDateInWeek = (date: Date, weekStart: Date) => {
+    const weekEnd = new Date(weekStart);
+    weekEnd.setDate(weekEnd.getDate() + 6);
+    return date >= weekStart && date <= weekEnd;
+  };
+
+  const isSameDay = (date1: Date, date2: Date) => {
+    return date1.getFullYear() === date2.getFullYear() &&
+           date1.getMonth() === date2.getMonth() &&
+           date1.getDate() === date2.getDate();
+  };
+
+  const moveShiftToBank = (shift: Shift, bank: 'unassigned' | 'available') => {
+    if (bank === 'unassigned') {
+      setUnassignedShifts([...unassignedShifts, shift]);
+    } else {
+      setAvailableShifts([...availableShifts, shift]);
+    }
+  };
+
+  const removeShiftFromBank = (shiftId: string, bank: 'unassigned' | 'available') => {
+    if (bank === 'unassigned') {
+      setUnassignedShifts(unassignedShifts.filter(s => s.id !== shiftId));
+    } else {
+      setAvailableShifts(availableShifts.filter(s => s.id !== shiftId));
+    }
+  };
+
+  // Close pickers on outside click
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (weekPickerRef.current && !weekPickerRef.current.contains(event.target as Node)) {
+        setShowWeekPicker(false);
+      }
+      if (copyPickerRef.current && !copyPickerRef.current.contains(event.target as Node)) {
+        setShowCopyWeekPicker(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -364,22 +441,98 @@ export function WeeklyCalendar({
               <ChevronLeft className="w-5 h-5" />
             </button>
             
-            <div className="text-center">
-              <h2 className="text-lg font-semibold text-foreground">
-                {formatDate(weekDates[0])} - {formatDate(weekDates[6])}
-              </h2>
-              <div className="flex items-center gap-2 mt-2 justify-center">
-                <span className="neu-badge text-xs font-medium text-primary">
-                  {getPayPeriodWeekLabel(weekDates[0])}
-                </span>
-                <span className={`neu-badge text-xs font-medium ${
-                  scheduleStatus === 'PUBLISHED' 
-                    ? 'text-green-700' 
-                    : 'text-yellow-700'
-                }`}>
-                  {scheduleStatus}
-                </span>
-              </div>
+            <div className="relative">
+              <button
+                onClick={() => setShowWeekPicker(!showWeekPicker)}
+                className="neu-button flex items-center gap-2 px-4 py-2.5 text-center"
+              >
+                <CalendarIcon className="w-4 h-4" />
+                <div>
+                  <div className="text-base font-semibold text-foreground">
+                    {formatDate(weekDates[0])} - {formatDate(weekDates[6])}
+                  </div>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="text-xs font-medium text-primary">
+                      {getPayPeriodWeekLabel(weekDates[0])}
+                    </span>
+                    <span className={`text-xs font-medium ${
+                      scheduleStatus === 'PUBLISHED' 
+                        ? 'text-green-700' 
+                        : 'text-yellow-700'
+                    }`}>
+                      {scheduleStatus}
+                    </span>
+                  </div>
+                </div>
+              </button>
+
+              {/* Week Picker Calendar */}
+              {showWeekPicker && (
+                <div ref={weekPickerRef} className="absolute top-full left-0 mt-2 z-50 neu-modal p-4 min-w-[320px] shadow-lg">
+                  <div className="flex items-center justify-between mb-4">
+                    <button
+                      onClick={() => {
+                        const newMonth = new Date(currentWeek);
+                        newMonth.setMonth(newMonth.getMonth() - 1);
+                        setCurrentWeek(newMonth);
+                      }}
+                      className="neu-button p-2"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                    </button>
+                    <div className="font-semibold text-foreground">
+                      {currentWeek.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                    </div>
+                    <button
+                      onClick={() => {
+                        const newMonth = new Date(currentWeek);
+                        newMonth.setMonth(newMonth.getMonth() + 1);
+                        setCurrentWeek(newMonth);
+                      }}
+                      className="neu-button p-2"
+                    >
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-7 gap-1 mb-2">
+                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
+                      <div key={day} className="text-xs text-center text-muted-foreground font-medium p-1">
+                        {day}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-7 gap-1">
+                    {generateCalendarDays(currentWeek).map((day, idx) => {
+                      const isCurrentWeek = isDateInWeek(day, weekDates[0]);
+                      const isToday = isSameDay(day, today);
+                      const isCurrentMonth = day.getMonth() === currentWeek.getMonth();
+                      
+                      return (
+                        <button
+                          key={idx}
+                          onClick={() => {
+                            const sunday = new Date(day);
+                            sunday.setDate(sunday.getDate() - sunday.getDay());
+                            setCurrentWeek(sunday);
+                            setShowWeekPicker(false);
+                          }}
+                          className={`p-2 text-xs rounded transition-all ${
+                            isCurrentWeek
+                              ? 'bg-primary text-primary-foreground font-semibold'
+                              : isToday
+                              ? 'bg-primary/20 text-primary font-semibold ring-2 ring-primary'
+                              : isCurrentMonth
+                              ? 'text-foreground hover:neu-pressed'
+                              : 'text-muted-foreground/50'
+                          }`}
+                        >
+                          {day.getDate()}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
 
             <button
@@ -388,6 +541,34 @@ export function WeeklyCalendar({
             >
               <ChevronRight className="w-5 h-5" />
             </button>
+
+            {/* Range Selector */}
+            <div className="flex gap-2 ml-4">
+              <button
+                onClick={() => setViewRange('week')}
+                className={`neu-button px-3 py-1.5 text-xs font-medium transition-all ${
+                  viewRange === 'week' ? 'text-primary' : 'text-muted-foreground'
+                }`}
+              >
+                Week
+              </button>
+              <button
+                onClick={() => setViewRange('payPeriod')}
+                className={`neu-button px-3 py-1.5 text-xs font-medium transition-all ${
+                  viewRange === 'payPeriod' ? 'text-primary' : 'text-muted-foreground'
+                }`}
+              >
+                Pay Period
+              </button>
+              <button
+                onClick={() => setViewRange('month')}
+                className={`neu-button px-3 py-1.5 text-xs font-medium transition-all ${
+                  viewRange === 'month' ? 'text-primary' : 'text-muted-foreground'
+                }`}
+              >
+                Month
+              </button>
+            </div>
           </div>
 
           {isAdmin && (
@@ -414,13 +595,85 @@ export function WeeklyCalendar({
                   >
                     {selectedShifts.size === shifts.length ? 'Deselect All' : `Select All (${shifts.length})`}
                   </button>
-                  <button
-                    onClick={handleBulkCopy}
-                    disabled={selectedShifts.size === 0}
-                    className="neu-button px-4 py-2 text-sm font-medium text-primary disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    Copy ({selectedShifts.size})
-                  </button>
+                  <div className="relative">
+                    <button
+                      onClick={handleBulkCopy}
+                      disabled={selectedShifts.size === 0}
+                      className="neu-button px-4 py-2 text-sm font-medium text-primary disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                    >
+                      <Copy className="w-4 h-4" />
+                      Copy to Week ({selectedShifts.size})
+                    </button>
+                    
+                    {/* Copy Week Picker Calendar */}
+                    {showCopyWeekPicker && selectedShifts.size > 0 && (
+                      <div ref={copyPickerRef} className="absolute top-full left-0 mt-2 z-50 neu-modal p-4 min-w-[320px] shadow-lg">
+                        <div className="mb-3 text-sm font-medium text-foreground">
+                          Select target week for {selectedShifts.size} shift(s)
+                        </div>
+                        <div className="flex items-center justify-between mb-4">
+                          <button
+                            onClick={() => {
+                              const newMonth = new Date(currentWeek);
+                              newMonth.setMonth(newMonth.getMonth() - 1);
+                              setCurrentWeek(newMonth);
+                            }}
+                            className="neu-button p-2"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                          </button>
+                          <div className="font-semibold text-foreground">
+                            {currentWeek.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                          </div>
+                          <button
+                            onClick={() => {
+                              const newMonth = new Date(currentWeek);
+                              newMonth.setMonth(newMonth.getMonth() + 1);
+                              setCurrentWeek(newMonth);
+                            }}
+                            className="neu-button p-2"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-7 gap-1 mb-2">
+                          {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
+                            <div key={day} className="text-xs text-center text-muted-foreground font-medium p-1">
+                              {day}
+                            </div>
+                          ))}
+                        </div>
+                        <div className="grid grid-cols-7 gap-1">
+                          {generateCalendarDays(currentWeek).map((day, idx) => {
+                            const isCurrentWeek = isDateInWeek(day, weekDates[0]);
+                            const isToday = isSameDay(day, today);
+                            const isCurrentMonth = day.getMonth() === currentWeek.getMonth();
+                            const sunday = new Date(day);
+                            sunday.setDate(sunday.getDate() - sunday.getDay());
+                            
+                            return (
+                              <button
+                                key={idx}
+                                onClick={() => copyShiftsToWeek(sunday)}
+                                disabled={isCurrentWeek}
+                                className={`p-2 text-xs rounded transition-all ${
+                                  isCurrentWeek
+                                    ? 'bg-muted text-muted-foreground cursor-not-allowed'
+                                    : isToday
+                                    ? 'bg-primary/20 text-primary font-semibold ring-2 ring-primary hover:bg-primary hover:text-primary-foreground'
+                                    : isCurrentMonth
+                                    ? 'text-foreground hover:bg-primary hover:text-primary-foreground'
+                                    : 'text-muted-foreground/50 hover:bg-muted'
+                                }`}
+                              >
+                                {day.getDate()}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                   <button
                     onClick={handleBulkDelete}
                     disabled={selectedShifts.size === 0}
@@ -447,6 +700,129 @@ export function WeeklyCalendar({
           )}
         </div>
       </div>
+
+      {/* Shift Bank - Unassigned and Available Shifts */}
+      {isAdmin && (
+        <div className="p-4 border-b border-border/50 bg-muted/30">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Unassigned Shifts */}
+            <div className="neu-card p-4">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-blue-600 uppercase tracking-wide">
+                  Unassigned Shifts
+                </h3>
+                <span className="neu-badge text-xs text-blue-600">
+                  {unassignedShifts.length}
+                </span>
+              </div>
+              <div 
+                className="min-h-[80px] max-h-[200px] overflow-y-auto neu-scrollbar space-y-2 p-2 neu-pressed rounded-lg"
+                onDragOver={isAdmin ? handleDragOver : undefined}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (draggedShift) {
+                    moveShiftToBank(draggedShift, 'unassigned');
+                    setDraggedShift(null);
+                  }
+                }}
+              >
+                {unassignedShifts.length === 0 ? (
+                  <div className="text-xs text-muted-foreground text-center py-6">
+                    Drag shifts here to store them
+                  </div>
+                ) : (
+                  unassignedShifts.map((shift) => (
+                    <div
+                      key={shift.id}
+                      draggable
+                      onDragStart={(e) => handleDragStart(e, shift)}
+                      className="px-3 py-2 text-white cursor-move rounded-lg neu-shift-card"
+                      style={{ 
+                        background: `linear-gradient(135deg, ${shift.color || shift.position?.color} 0%, ${shift.color || shift.position?.color}dd 100%)`,
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-1">
+                          <div className="text-xs font-semibold">
+                            {formatTime(shift.startTime)} - {formatTime(shift.endTime)}
+                          </div>
+                          <div className="text-xs opacity-90">
+                            {shift.templateName || 'Manual'}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => removeShiftFromBank(shift.id, 'unassigned')}
+                          className="text-white/90 hover:text-red-200 p-1 hover:bg-white/20 rounded transition-colors"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            {/* Available Shifts */}
+            <div className="neu-card p-4">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-green-600 uppercase tracking-wide">
+                  Available Shifts
+                </h3>
+                <span className="neu-badge text-xs text-green-600">
+                  {availableShifts.length}
+                </span>
+              </div>
+              <div 
+                className="min-h-[80px] max-h-[200px] overflow-y-auto neu-scrollbar space-y-2 p-2 neu-pressed rounded-lg"
+                onDragOver={isAdmin ? handleDragOver : undefined}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (draggedShift) {
+                    moveShiftToBank(draggedShift, 'available');
+                    setDraggedShift(null);
+                  }
+                }}
+              >
+                {availableShifts.length === 0 ? (
+                  <div className="text-xs text-muted-foreground text-center py-6">
+                    Drag shifts here to store them
+                  </div>
+                ) : (
+                  availableShifts.map((shift) => (
+                    <div
+                      key={shift.id}
+                      draggable
+                      onDragStart={(e) => handleDragStart(e, shift)}
+                      className="px-3 py-2 text-white cursor-move rounded-lg neu-shift-card"
+                      style={{ 
+                        background: `linear-gradient(135deg, ${shift.color || shift.position?.color} 0%, ${shift.color || shift.position?.color}dd 100%)`,
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 flex-1">
+                          <div className="text-xs font-semibold">
+                            {formatTime(shift.startTime)} - {formatTime(shift.endTime)}
+                          </div>
+                          <div className="text-xs opacity-90">
+                            {shift.templateName || 'Manual'}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => removeShiftFromBank(shift.id, 'available')}
+                          className="text-white/90 hover:text-red-200 p-1 hover:bg-white/20 rounded transition-colors"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Calendar Grid */}
       <div className="overflow-x-auto neu-scrollbar">
