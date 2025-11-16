@@ -23,6 +23,14 @@ export async function GET() {
         phone: true,
         isActive: true,
         createdAt: true,
+        positionId: true,
+        position: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+          },
+        },
         assignedShifts: {
           select: {
             id: true,
@@ -64,10 +72,14 @@ export async function POST(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { name, email, phone, sendInvite = true } = body;
+    const { name, email, phone, positionId, sendInvite = true } = body;
 
     if (!name || !email) {
       return NextResponse.json({ error: "Name and email are required" }, { status: 400 });
+    }
+
+    if (!positionId) {
+      return NextResponse.json({ error: "Position is required" }, { status: 400 });
     }
 
     // Check if user already exists
@@ -87,6 +99,7 @@ export async function POST(request: NextRequest) {
         email,
         name,
         phone: phone || null,
+        positionId,
         password: null, // Will be set when user accepts invitation
         role: 'EMPLOYEE',
         inviteToken: Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2),
@@ -97,6 +110,14 @@ export async function POST(request: NextRequest) {
         email: true,
         name: true,
         phone: true,
+        positionId: true,
+        position: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+          },
+        },
         isActive: true,
         createdAt: true,
         inviteToken: true,

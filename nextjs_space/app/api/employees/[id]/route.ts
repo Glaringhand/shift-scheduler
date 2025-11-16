@@ -18,7 +18,7 @@ export async function PUT(
     }
 
     const body = await request.json();
-    const { name, email, phone, isActive } = body;
+    const { name, email, phone, positionId, isActive } = body;
 
     const employee = await prisma.user.update({
       where: { id: params.id, role: 'EMPLOYEE' },
@@ -26,6 +26,7 @@ export async function PUT(
         name,
         email,
         phone,
+        positionId,
         isActive,
       },
       select: {
@@ -33,6 +34,14 @@ export async function PUT(
         email: true,
         name: true,
         phone: true,
+        positionId: true,
+        position: {
+          select: {
+            id: true,
+            name: true,
+            color: true,
+          },
+        },
         isActive: true,
         updatedAt: true,
       }

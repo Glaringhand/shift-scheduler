@@ -1,8 +1,8 @@
 
 'use client';
 
-import { useState } from 'react';
-import { X, User, Mail, Phone, Save, Send } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { X, User, Mail, Phone, Save, Send, MapPin } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 interface Employee {
@@ -10,6 +10,18 @@ interface Employee {
   name: string | null;
   email: string;
   phone: string | null;
+  positionId: string | null;
+  position?: {
+    id: string;
+    name: string;
+    color: string;
+  };
+}
+
+interface Position {
+  id: string;
+  name: string;
+  color: string;
 }
 
 interface EmployeeModalProps {
@@ -23,10 +35,49 @@ export function EmployeeModal({ isOpen, onClose, employee }: EmployeeModalProps)
     name: employee?.name || '',
     email: employee?.email || '',
     phone: employee?.phone || '',
+    positionId: employee?.positionId || '',
     sendInvite: !employee, // Send invite for new employees
   });
   
+  const [positions, setPositions] = useState<Position[]>([]);
+  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  // Fetch positions when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      fetchPositions();
+    }
+  }, [isOpen]);
+
+  // Update form data when employee changes
+  useEffect(() => {
+    if (employee) {
+      setFormData({
+        name: employee.name || '',
+        email: employee.email || '',
+        phone: employee.phone || '',
+        positionId: employee.positionId || '',
+        sendInvite: false,
+      });
+    }
+  }, [employee]);
+
+  const fetchPositions = async () => {
+    setLoading(true);
+    try {
+      const response = await fetch('/api/positions');
+      const data = await response.json();
+      
+      if (response.ok) {
+        setPositions(data.positions || []);
+      }
+    } catch (error) {
+      console.error('Error fetching positions:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,6 +189,34 @@ export function EmployeeModal({ isOpen, onClose, employee }: EmployeeModalProps)
               className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
               placeholder="Enter phone number (optional)"
             />
+          </div>
+
+          {/* Position */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              <MapPin className="w-4 h-4 inline mr-1" />
+              Default Position *
+            </label>
+            {loading ? (
+              <div className="text-sm text-gray-500">Loading positions...</div>
+            ) : (
+              <select
+                value={formData.positionId}
+                onChange={(e) => setFormData({ ...formData, positionId: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                required
+              >
+                <option value="">Select a position...</option>
+                {positions?.map((position) => (
+                  <option key={position?.id} value={position?.id}>
+                    {position?.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <p className="text-xs text-gray-500 mt-1">
+              This position will be automatically assigned when creating shifts for this employee
+            </p>
           </div>
 
           {/* Send Invite (for new employees only) */}

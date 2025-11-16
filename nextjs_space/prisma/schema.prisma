@@ -22,6 +22,10 @@ model User {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 
+  // Default position for employee
+  positionId    String?
+  position      Position?  @relation(fields: [positionId], references: [id], onDelete: SetNull)
+
   // Relations
   accounts         Account[]
   sessions         Session[]
@@ -80,6 +84,7 @@ model Position {
   updatedAt   DateTime @updatedAt
 
   // Relations
+  users           User[]
   shifts          Shift[]
   shiftTemplates  ShiftTemplate[]
 }

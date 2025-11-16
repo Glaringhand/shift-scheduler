@@ -31,6 +31,12 @@ interface Employee {
   id: string;
   name: string | null;
   email: string;
+  positionId: string | null;
+  position?: {
+    id: string;
+    name: string;
+    color: string;
+  };
 }
 
 interface Position {
@@ -139,7 +145,20 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
       ]);
 
       if (employeesRes.ok) {
-        setEmployees(employeesData.employees || []);
+        const empData = employeesData.employees || [];
+        setEmployees(empData);
+        
+        // If creating a new shift and employee is preselected, auto-set their position
+        if (!shift && defaultEmployeeId && empData.length > 0) {
+          const selectedEmployee = empData.find((emp: any) => emp.id === defaultEmployeeId);
+          if (selectedEmployee?.positionId) {
+            setFormData(prev => ({
+              ...prev,
+              positionId: selectedEmployee.positionId,
+              color: selectedEmployee.position?.color || prev.color,
+            }));
+          }
+        }
       }
 
       if (positionsRes.ok) {
@@ -156,9 +175,21 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
     }
   };
 
+  // Auto-update position when employee changes
+  useEffect(() => {
+    if (formData.employeeId && employees.length > 0) {
+      const selectedEmployee = employees.find(emp => emp.id === formData.employeeId);
+      if (selectedEmployee?.positionId && !shift) { // Only auto-update for new shifts
+        setFormData(prev => ({
+          ...prev,
+          positionId: selectedEmployee.positionId || prev.positionId,
+          color: selectedEmployee.position?.color || prev.color,
+        }));
+      }
+    }
+  }, [formData.employeeId, employees]);
+
   const handleTemplateSelect = (templateId: string) => {
-    setSelectedTemplate(templateId);
-    
     if (!templateId) return;
     
     const template = templates.find(t => t.id === templateId);
@@ -169,10 +200,13 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
         endTime: template.endTime,
         breakMinutes: template.breakMinutes,
         color: template.color,
-        positionId: template.position?.id || formData.positionId,
+        // Don't override position if employee is already selected with their own position
+        // Only use template position if no employee selected yet
+        ...(formData.employeeId ? {} : { positionId: template.position?.id || formData.positionId }),
       });
       
-      toast.success(`Loaded template: ${template.name}`);
+      toast.success(`✓ Applied template: ${template.name}`);
+      setSelectedTemplate(''); // Reset selection after applying
     }
   };
 
@@ -238,21 +272,35 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
           <div className="bg-gradient-to-r from-gray-800 via-gray-900 to-black px-6 py-4 border-b border-gray-700">
             <div className="flex items-center gap-3">
               <div className="text-white text-sm font-medium min-w-fit">
-                Choose from Template:
+                Quick Assign Template:
               </div>
               <select
                 value={selectedTemplate}
-                onChange={(e) => handleTemplateSelect(e.target.value)}
+                onChange={(e) => setSelectedTemplate(e.target.value)}
                 className="flex-1 px-3 py-2 bg-white/10 backdrop-blur-sm border border-white/20 rounded-lg text-white text-sm focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all hover:bg-white/20"
               >
                 <option value="" className="bg-gray-800 text-white">Select a template...</option>
                 {templates.map((template) => (
                   <option key={template.id} value={template.id} className="bg-gray-800 text-white">
-                    {template.name} ({template.startTime} - {template.endTime})
+                    {template.name} ({template.startTime} - {template.endTime}) - {template.position?.name || 'Any Position'}
                   </option>
                 ))}
               </select>
+              {selectedTemplate && (
+                <button
+                  type="button"
+                  onClick={() => handleTemplateSelect(selectedTemplate)}
+                  className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white text-sm font-medium rounded-lg transition-colors shadow-lg whitespace-nowrap"
+                >
+                  ✓ Accept & Apply
+                </button>
+              )}
             </div>
+            {selectedTemplate && (
+              <p className="text-xs text-white/70 mt-2">
+                Click "Accept & Apply" to load this template's configuration
+              </p>
+            )}
           </div>
         )}
 
@@ -346,28 +394,26 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   <MapPin className="w-4 h-4 inline mr-1" />
-                  Position *
+                  Position (Auto-assigned) *
                 </label>
-                <select
-                  value={formData.positionId}
-                  onChange={(e) => {
-                    const selectedPosition = positions?.find(p => p?.id === e.target.value);
-                    setFormData({ 
-                      ...formData, 
-                      positionId: e.target.value,
-                      color: selectedPosition?.color || formData.color
-                    });
-                  }}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                  required
-                >
-                  <option value="">Select position...</option>
-                  {positions?.map((position) => (
-                    <option key={position?.id} value={position?.id}>
-                      {position?.name}
-                    </option>
-                  ))}
-                </select>
+                {formData.employeeId && formData.positionId ? (
+                  <div className="w-full px-3 py-2 border border-gray-300 bg-gray-50 rounded-lg flex items-center justify-between">
+                    <span className="text-gray-700">
+                      {positions?.find(p => p.id === formData.positionId)?.name || 'Loading...'}
+                    </span>
+                    <span 
+                      className="w-4 h-4 rounded-full shadow-sm" 
+                      style={{ backgroundColor: formData.color }}
+                    ></span>
+                  </div>
+                ) : (
+                  <div className="w-full px-3 py-2 border border-gray-300 bg-gray-50 rounded-lg text-gray-400">
+                    {formData.employeeId ? 'Loading position...' : 'Select an employee first'}
+                  </div>
+                )}
+                <p className="text-xs text-gray-500 mt-1">
+                  Position is automatically assigned from employee profile
+                </p>
               </div>
             </div>
 

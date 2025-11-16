@@ -501,17 +501,18 @@ export function WeeklyCalendar({
                     </button>
                   )}
 
-                  {/* Shifts for this day and employee - More Rectangular Cards */}
+                  {/* Shifts for this day and employee - Wide Rectangular Cards */}
                   {getShiftsForDateAndEmployee(date, employee?.id || '')?.map((shift) => (
                     <div
                       key={shift?.id}
                       draggable={isAdmin && !bulkActionMode}
                       onDragStart={(e) => isAdmin && !bulkActionMode && handleDragStart(e, shift)}
-                      className={`mb-2 px-3 py-2 text-white text-xs cursor-pointer relative group/shift neu-shift-card ${
+                      className={`mb-2 px-4 py-3 text-white cursor-pointer relative group/shift neu-shift-card ${
                         selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
                       }`}
                       style={{ 
-                        background: `linear-gradient(135deg, ${shift?.color || shift?.position?.color} 0%, ${shift?.color || shift?.position?.color}dd 100%)`
+                        background: `linear-gradient(135deg, ${shift?.color || shift?.position?.color} 0%, ${shift?.color || shift?.position?.color}dd 100%)`,
+                        minHeight: '56px'
                       }}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -522,8 +523,8 @@ export function WeeklyCalendar({
                         }
                       }}
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 flex-1">
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 flex-1">
                           {bulkActionMode && isAdmin && (
                             <input
                               type="checkbox"
@@ -533,18 +534,26 @@ export function WeeklyCalendar({
                               className="w-3.5 h-3.5 rounded"
                             />
                           )}
-                          <div className="font-semibold text-sm">
-                            {formatTime(shift?.startTime || '')} - {formatTime(shift?.endTime || '')}
+                          <div className="flex items-center gap-3 flex-1">
+                            <div className="font-semibold text-sm">
+                              {formatTime(shift?.startTime || '')} - {formatTime(shift?.endTime || '')}
+                            </div>
+                            <div className="text-xs opacity-90 font-medium">
+                              {shift?.position?.name}
+                            </div>
+                            <div className="text-xs opacity-90 font-medium ml-auto">
+                              {shift?.totalHours}h
+                            </div>
                           </div>
                         </div>
                         {isAdmin && !bulkActionMode && (
-                          <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1.5 transition-opacity">
+                          <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1.5 transition-opacity shrink-0">
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (onShiftEdit) onShiftEdit(shift);
                               }}
-                              className="text-white/90 hover:text-white p-0.5 hover:bg-white/20 rounded transition-colors"
+                              className="text-white/90 hover:text-white p-1 hover:bg-white/20 rounded transition-colors"
                             >
                               <Edit className="w-3.5 h-3.5" />
                             </button>
@@ -553,19 +562,15 @@ export function WeeklyCalendar({
                                 e.stopPropagation();
                                 if (onShiftDelete) onShiftDelete(shift?.id);
                               }}
-                              className="text-white/90 hover:text-red-200 p-0.5 hover:bg-white/20 rounded transition-colors"
+                              className="text-white/90 hover:text-red-200 p-1 hover:bg-white/20 rounded transition-colors"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         )}
                       </div>
-                      <div className="flex items-center justify-between text-xs opacity-90 mt-1">
-                        <span className="font-medium truncate">{shift?.position?.name}</span>
-                        <span className="opacity-90 ml-2 shrink-0">{shift?.totalHours}h</span>
-                      </div>
                       {shift?.notes && (
-                        <div className="text-xs opacity-75 mt-1 truncate">
+                        <div className="text-xs opacity-75 mt-1.5 truncate pl-0.5">
                           {shift?.notes}
                         </div>
                       )}
