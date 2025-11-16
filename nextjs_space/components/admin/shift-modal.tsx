@@ -219,7 +219,7 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="flex items-center justify-between p-6 border-b border-gray-200">
           <h2 className="text-xl font-semibold text-gray-900">
@@ -233,37 +233,36 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
           </button>
         </div>
 
+        {/* Template Selector Banner - Top Section */}
+        {!shift && templates.length > 0 && (
+          <div className="bg-gradient-to-r from-gray-800 via-gray-900 to-black px-6 py-4 border-b border-gray-700">
+            <div className="flex items-center gap-3">
+              <div className="text-white text-sm font-medium min-w-fit">
+                Choose from Template:
+              </div>
+              <select
+                value={selectedTemplate}
+                onChange={(e) => handleTemplateSelect(e.target.value)}
+                className="flex-1 px-3 py-2 bg-white/10 backdrop-blur-sm border border-white/20 rounded-lg text-white text-sm focus:ring-2 focus:ring-blue-400 focus:border-transparent transition-all hover:bg-white/20"
+              >
+                <option value="" className="bg-gray-800 text-white">Select a template...</option>
+                {templates.map((template) => (
+                  <option key={template.id} value={template.id} className="bg-gray-800 text-white">
+                    {template.name} ({template.startTime} - {template.endTime})
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        )}
+
         {loading ? (
           <div className="p-8 text-center">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
             <p className="text-gray-500 mt-2">Loading...</p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="p-6 space-y-6">
-            {/* Template Selector */}
-            {!shift && templates.length > 0 && (
-              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  🚀 Quick Start: Load from Shift Template
-                </label>
-                <select
-                  value={selectedTemplate}
-                  onChange={(e) => handleTemplateSelect(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
-                >
-                  <option value="">Select a template (optional)...</option>
-                  {templates.map((template) => (
-                    <option key={template.id} value={template.id}>
-                      {template.name} ({template.startTime} - {template.endTime})
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-gray-500 mt-1">
-                  Select a template to auto-fill shift details, then customize as needed
-                </p>
-              </div>
-            )}
-
+          <form onSubmit={handleSubmit} className="p-6 space-y-6 overflow-y-auto flex-1">
             {/* Date and Time */}
             <div className="grid md:grid-cols-3 gap-4">
               <div>
