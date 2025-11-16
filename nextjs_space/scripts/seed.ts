@@ -76,43 +76,53 @@ async function main() {
   });
 
   // Create positions
-  const cashierPosition = await prisma.position.upsert({
-    where: { name: 'Cashier' },
+  const tier1Position = await prisma.position.upsert({
+    where: { name: 'IT Support Tier1' },
     update: {},
     create: {
-      name: 'Cashier',
-      description: 'Handle customer transactions and cash register operations',
+      name: 'IT Support Tier1',
+      description: 'First-line support for basic technical issues',
       color: '#10B981', // Green
     },
   });
 
-  const serverPosition = await prisma.position.upsert({
-    where: { name: 'Server' },
+  const tier2Position = await prisma.position.upsert({
+    where: { name: 'IT Support Tier2' },
     update: {},
     create: {
-      name: 'Server',
-      description: 'Serve customers and handle table service',
+      name: 'IT Support Tier2',
+      description: 'Advanced troubleshooting and escalation support',
       color: '#3B82F6', // Blue
     },
   });
 
-  const kitchenStaffPosition = await prisma.position.upsert({
-    where: { name: 'Kitchen Staff' },
+  const tier3Position = await prisma.position.upsert({
+    where: { name: 'IT Support Tier3' },
     update: {},
     create: {
-      name: 'Kitchen Staff',
-      description: 'Food preparation and kitchen operations',
-      color: '#EF4444', // Red
+      name: 'IT Support Tier3',
+      description: 'Expert-level technical support and system architecture',
+      color: '#F59E0B', // Amber
+    },
+  });
+
+  const leadPosition = await prisma.position.upsert({
+    where: { name: 'IT Support Lead' },
+    update: {},
+    create: {
+      name: 'IT Support Lead',
+      description: 'Lead and coordinate support team operations',
+      color: '#8B5CF6', // Purple
     },
   });
 
   const managerPosition = await prisma.position.upsert({
-    where: { name: 'Manager' },
+    where: { name: 'IT Manager' },
     update: {},
     create: {
-      name: 'Manager',
-      description: 'Supervise operations and manage staff',
-      color: '#8B5CF6', // Purple
+      name: 'IT Manager',
+      description: 'Manage IT department and strategic initiatives',
+      color: '#EF4444', // Red
     },
   });
 
@@ -129,10 +139,10 @@ async function main() {
       endTime: '17:00',
       breakMinutes: 30,
       employeeId: employee1.id,
-      positionId: cashierPosition.id,
+      positionId: tier1Position.id,
       createdById: admin.id,
       status: 'PUBLISHED' as const,
-      color: cashierPosition.color,
+      color: tier1Position.color,
     },
     {
       date: new Date(sunday.getTime() + 24 * 60 * 60 * 1000), // Monday
@@ -140,10 +150,10 @@ async function main() {
       endTime: '19:00',
       breakMinutes: 60,
       employeeId: employee2.id,
-      positionId: serverPosition.id,
+      positionId: tier2Position.id,
       createdById: admin.id,
       status: 'PUBLISHED' as const,
-      color: serverPosition.color,
+      color: tier2Position.color,
     },
     // Tuesday shifts
     {
@@ -152,10 +162,10 @@ async function main() {
       endTime: '16:00',
       breakMinutes: 30,
       employeeId: employee3.id,
-      positionId: kitchenStaffPosition.id,
+      positionId: tier3Position.id,
       createdById: admin.id,
       status: 'PUBLISHED' as const,
-      color: kitchenStaffPosition.color,
+      color: tier3Position.color,
     },
     // Wednesday shifts
     {
@@ -164,10 +174,10 @@ async function main() {
       endTime: '18:00',
       breakMinutes: 45,
       employeeId: employee1.id,
-      positionId: serverPosition.id,
+      positionId: tier2Position.id,
       createdById: admin.id,
       status: 'DRAFT' as const,
-      color: serverPosition.color,
+      color: tier2Position.color,
     },
     {
       date: new Date(sunday.getTime() + 3 * 24 * 60 * 60 * 1000), // Wednesday
@@ -175,10 +185,10 @@ async function main() {
       endTime: '22:00',
       breakMinutes: 60,
       employeeId: employee2.id,
-      positionId: managerPosition.id,
+      positionId: leadPosition.id,
       createdById: admin.id,
       status: 'DRAFT' as const,
-      color: managerPosition.color,
+      color: leadPosition.color,
     },
   ];
 

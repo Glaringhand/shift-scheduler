@@ -1,7 +1,7 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Header } from '@/components/ui/header';
 import { WeeklyCalendar } from '@/components/calendar/weekly-calendar';
 import { ShiftModal } from '@/components/admin/shift-modal';
@@ -10,6 +10,8 @@ import { TimeOffRequests } from '@/components/admin/time-off-requests';
 import { QuickStats } from '@/components/admin/quick-stats';
 import { TemplateManagement } from '@/components/admin/template-management';
 import toast from 'react-hot-toast';
+import Image from 'next/image';
+import { downloadFile } from '@/lib/s3';
 import { 
   Calendar, 
   Users, 
@@ -17,6 +19,8 @@ import {
   Plus,
   Filter,
   FileText,
+  Edit,
+  UserCircle,
 } from 'lucide-react';
 
 interface Shift {
@@ -41,6 +45,25 @@ interface Shift {
   };
 }
 
+interface Employee {
+  id: string;
+  name: string | null;
+  email: string;
+  phone: string | null;
+  employeeNumber: string | null;
+  hireDate: Date | string | null;
+  profilePhoto: string | null;
+  contactInfo: string | null;
+  notes: string | null;
+  isActive?: boolean;
+  positionId: string | null;
+  position?: {
+    id: string;
+    name: string;
+    color: string;
+  };
+}
+
 export function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('schedule');
   const [shiftModal, setShiftModal] = useState<{
@@ -49,13 +72,41 @@ export function AdminDashboard() {
     date?: Date;
     employeeId?: string;
   }>({ isOpen: false });
-  const [employeeModal, setEmployeeModal] = useState({ isOpen: false });
+  const [employeeModal, setEmployeeModal] = useState<{
+    isOpen: boolean;
+    employee?: Employee;
+  }>({ isOpen: false });
   const [selectedEmployeeFilter, setSelectedEmployeeFilter] = useState<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [loadingEmployees, setLoadingEmployees] = useState(false);
 
   const handleRefresh = () => {
     setRefreshTrigger(prev => prev + 1);
   };
+
+  const fetchEmployees = async () => {
+    setLoadingEmployees(true);
+    try {
+      const response = await fetch('/api/employees');
+      if (response.ok) {
+        const data = await response.json();
+        setEmployees(data);
+      } else {
+        toast.error('Failed to load employees');
+      }
+    } catch (error) {
+      toast.error('Error loading employees');
+    } finally {
+      setLoadingEmployees(false);
+    }
+  };
+
+  useEffect(() => {
+    if (activeTab === 'employees') {
+      fetchEmployees();
+    }
+  }, [activeTab, refreshTrigger]);
 
   const handleShiftCreate = (date: Date, employeeId?: string) => {
     setShiftModal({
@@ -89,6 +140,18 @@ export function AdminDashboard() {
     } catch (error) {
       toast.error('Error deleting shift');
     }
+  };
+
+  const handleEmployeeEdit = (employee: Employee) => {
+    setEmployeeModal({
+      isOpen: true,
+      employee,
+    });
+  };
+
+  const handleEmployeeModalClose = () => {
+    setEmployeeModal({ isOpen: false });
+    fetchEmployees(); // Refresh employee list after modal closes
   };
 
   const tabs = [
@@ -190,10 +253,28 @@ export function AdminDashboard() {
                     Add Employee
                   </button>
                 </div>
-                {/* Employee list component will go here */}
-                <div className="text-center py-12 text-muted-foreground neu-flat p-8 rounded-xl">
-                  Employee management interface coming soon...
-                </div>
+
+                {loadingEmployees ? (
+                  <div className="text-center py-12">
+                    <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                    <p className="mt-4 text-muted-foreground">Loading employees...</p>
+                  </div>
+                ) : employees.length === 0 ? (
+                  <div className="text-center py-12 text-muted-foreground neu-flat p-8 rounded-xl">
+                    <Users className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                    <p>No employees found. Add your first employee to get started.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {employees.map((employee) => (
+                      <EmployeeCard
+                        key={employee.id}
+                        employee={employee}
+                        onEdit={handleEmployeeEdit}
+                      />
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -221,8 +302,115 @@ export function AdminDashboard() {
 
       <EmployeeModal
         isOpen={employeeModal.isOpen}
-        onClose={() => setEmployeeModal({ isOpen: false })}
+        onClose={handleEmployeeModalClose}
+        employee={employeeModal.employee}
       />
+    </div>
+  );
+}
+
+// Employee Card Component
+function EmployeeCard({ 
+  employee, 
+  onEdit 
+}: { 
+  employee: Employee; 
+  onEdit: (employee: Employee) => void;
+}) {
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (employee.profilePhoto) {
+      downloadFile(employee.profilePhoto).then(setPhotoUrl).catch(() => {
+        console.error('Failed to load profile photo');
+      });
+    }
+  }, [employee.profilePhoto]);
+
+  return (
+    <div className="neu-card p-4 hover:shadow-lg transition-shadow">
+      <div className="flex items-start gap-4">
+        {/* Profile Photo */}
+        <div className="relative w-16 h-16 rounded-full overflow-hidden neu-pressed flex-shrink-0">
+          {photoUrl ? (
+            <Image
+              src={photoUrl}
+              alt={employee.name || 'Employee'}
+              fill
+              className="object-cover"
+            />
+          ) : (
+            <div className="w-full h-full flex items-center justify-center bg-muted">
+              <UserCircle className="w-10 h-10 text-muted-foreground" />
+            </div>
+          )}
+        </div>
+
+        {/* Employee Info */}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <h3 className="font-semibold text-foreground truncate">
+                {employee.name || 'Unnamed Employee'}
+              </h3>
+              <p className="text-sm text-muted-foreground truncate">
+                {employee.email}
+              </p>
+            </div>
+            <button
+              onClick={() => onEdit(employee)}
+              className="neu-button p-2 flex-shrink-0"
+              title="Edit Employee"
+            >
+              <Edit className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Employee Number & Position */}
+          <div className="mt-3 space-y-2">
+            {employee.employeeNumber && (
+              <div className="flex items-center gap-2 text-xs">
+                <span className="text-muted-foreground">ID:</span>
+                <span className="font-medium">{employee.employeeNumber}</span>
+              </div>
+            )}
+            
+            {employee.position ? (
+              <div className="inline-flex items-center gap-2 px-2 py-1 rounded-md text-xs font-medium"
+                style={{ 
+                  backgroundColor: `${employee.position.color}20`,
+                  color: employee.position.color 
+                }}
+              >
+                {employee.position.name}
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-2 px-2 py-1 rounded-md text-xs font-medium bg-muted text-muted-foreground">
+                No Position Assigned
+              </div>
+            )}
+
+            {employee.phone && (
+              <div className="text-xs text-muted-foreground truncate">
+                {employee.phone}
+              </div>
+            )}
+          </div>
+
+          {/* Status Badge */}
+          {employee.isActive !== undefined && (
+            <div className="mt-3">
+              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
+                employee.isActive 
+                  ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
+                  : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400'
+              }`}>
+                {employee.isActive ? 'Active' : 'Inactive'}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
