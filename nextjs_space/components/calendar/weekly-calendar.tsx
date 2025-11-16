@@ -3,7 +3,7 @@
 
 import { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Edit, Trash2, Clock, User } from 'lucide-react';
-import { formatDate, getWeekDates, formatTime } from '@/lib/utils';
+import { formatDate, getWeekDates, formatTime, getPayPeriodWeekLabel } from '@/lib/utils';
 import { useSession } from 'next-auth/react';
 import toast from 'react-hot-toast';
 
@@ -34,13 +34,15 @@ interface WeeklyCalendarProps {
   onShiftEdit?: (shift: Shift) => void;
   onShiftDelete?: (shiftId: string) => void;
   selectedEmployeeId?: string | null;
+  refreshTrigger?: number;
 }
 
 export function WeeklyCalendar({
   onShiftCreate,
   onShiftEdit,
   onShiftDelete,
-  selectedEmployeeId
+  selectedEmployeeId,
+  refreshTrigger
 }: WeeklyCalendarProps) {
   const { data: session } = useSession() || {};
   const [currentWeek, setCurrentWeek] = useState(new Date());
@@ -122,7 +124,7 @@ export function WeeklyCalendar({
     };
 
     loadData();
-  }, [currentWeek, selectedEmployeeId, session]);
+  }, [currentWeek, selectedEmployeeId, session, refreshTrigger]);
 
   const navigateWeek = (direction: 'prev' | 'next') => {
     const newWeek = new Date(currentWeek);
@@ -360,7 +362,10 @@ export function WeeklyCalendar({
               <h2 className="text-lg font-semibold text-gray-900">
                 {formatDate(weekDates[0])} - {formatDate(weekDates[6])}
               </h2>
-              <div className="flex items-center gap-2 mt-1">
+              <div className="flex items-center gap-2 mt-1 justify-center">
+                <span className="px-2 py-1 text-xs font-medium rounded-full bg-blue-100 text-blue-800">
+                  {getPayPeriodWeekLabel(weekDates[0])}
+                </span>
                 <span className={`px-2 py-1 text-xs font-medium rounded-full ${
                   scheduleStatus === 'PUBLISHED' 
                     ? 'bg-green-100 text-green-800' 
@@ -441,7 +446,7 @@ export function WeeklyCalendar({
       <div className="overflow-x-auto">
         <div className="min-w-full">
           {/* Days Header */}
-          <div className="grid grid-cols-8 border-b border-gray-200 bg-gray-50">
+          <div className="grid border-b border-gray-200 bg-gray-50" style={{ gridTemplateColumns: '200px repeat(7, 1fr)' }}>
             <div className="p-4 text-sm font-medium text-gray-900 border-r border-gray-200">
               Employee
             </div>
@@ -459,14 +464,14 @@ export function WeeklyCalendar({
 
           {/* Employee Rows */}
           {getEmployeesToShow()?.map((employee) => (
-            <div key={employee?.id} className="grid grid-cols-8 border-b border-gray-200 min-h-[120px]">
+            <div key={employee?.id} className="grid border-b border-gray-200 min-h-[120px]" style={{ gridTemplateColumns: '200px repeat(7, 1fr)' }}>
               {/* Employee Name */}
-              <div className="p-4 border-r border-gray-200 bg-gray-50 flex flex-col justify-between">
+              <div className="p-3 border-r border-gray-200 bg-gray-50 flex flex-col justify-between">
                 <div>
-                  <div className="text-sm font-medium text-gray-900">
+                  <div className="text-sm font-medium text-gray-900 truncate">
                     {employee?.name}
                   </div>
-                  <div className="text-xs text-gray-500">
+                  <div className="text-xs text-gray-500 truncate">
                     {employee?.email}
                   </div>
                 </div>

@@ -55,6 +55,7 @@ interface ShiftModalProps {
   shift?: Shift;
   defaultDate?: Date;
   defaultEmployeeId?: string;
+  onSuccess?: () => void;
 }
 
 const colorOptions = [
@@ -68,7 +69,7 @@ const colorOptions = [
   '#06B6D4', // Cyan
 ];
 
-export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmployeeId }: ShiftModalProps) {
+export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmployeeId, onSuccess }: ShiftModalProps) {
   const [formData, setFormData] = useState({
     date: '',
     startTime: '',
@@ -200,8 +201,10 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
       if (response.ok) {
         toast.success(shift ? 'Shift updated successfully' : 'Shift created successfully');
         onClose();
-        // Refresh the page to update the calendar
-        window.location.reload();
+        // Trigger refresh in parent component
+        if (onSuccess) {
+          onSuccess();
+        }
       } else {
         toast.error(data.error || 'Something went wrong');
       }

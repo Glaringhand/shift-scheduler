@@ -61,3 +61,50 @@ export function isDateInRange(date: Date, startDate: Date, endDate: Date): boole
 export function generateInviteToken(): string {
   return Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2);
 }
+
+// Pay Period Configuration
+export const PAY_PERIOD_START_DATE = new Date('2025-11-16');
+export const PAY_PERIOD_LENGTH_DAYS = 14; // 2 weeks
+
+export function getPayPeriodInfo(date: Date): {
+  periodNumber: number;
+  weekInPeriod: 1 | 2;
+  periodStartDate: Date;
+  periodEndDate: Date;
+} {
+  const checkDate = new Date(date);
+  checkDate.setHours(0, 0, 0, 0);
+  
+  const startDate = new Date(PAY_PERIOD_START_DATE);
+  startDate.setHours(0, 0, 0, 0);
+  
+  // Calculate days since the start of the first pay period
+  const daysSinceStart = Math.floor((checkDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
+  
+  // Calculate which pay period we're in (starting from 1)
+  const periodNumber = Math.floor(daysSinceStart / PAY_PERIOD_LENGTH_DAYS) + 1;
+  
+  // Calculate which week in the current period (1 or 2)
+  const dayInPeriod = daysSinceStart % PAY_PERIOD_LENGTH_DAYS;
+  const weekInPeriod = dayInPeriod < 7 ? 1 : 2;
+  
+  // Calculate period start and end dates
+  const periodStartOffset = Math.floor(daysSinceStart / PAY_PERIOD_LENGTH_DAYS) * PAY_PERIOD_LENGTH_DAYS;
+  const periodStartDate = new Date(startDate);
+  periodStartDate.setDate(startDate.getDate() + periodStartOffset);
+  
+  const periodEndDate = new Date(periodStartDate);
+  periodEndDate.setDate(periodStartDate.getDate() + PAY_PERIOD_LENGTH_DAYS - 1);
+  
+  return {
+    periodNumber,
+    weekInPeriod: weekInPeriod as 1 | 2,
+    periodStartDate,
+    periodEndDate,
+  };
+}
+
+export function getPayPeriodWeekLabel(date: Date): string {
+  const { weekInPeriod } = getPayPeriodInfo(date);
+  return weekInPeriod === 1 ? 'First Week' : 'Second Week';
+}

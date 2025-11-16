@@ -9,6 +9,7 @@ import { EmployeeModal } from '@/components/admin/employee-modal';
 import { TimeOffRequests } from '@/components/admin/time-off-requests';
 import { QuickStats } from '@/components/admin/quick-stats';
 import { TemplateManagement } from '@/components/admin/template-management';
+import toast from 'react-hot-toast';
 import { 
   Calendar, 
   Users, 
@@ -50,6 +51,11 @@ export function AdminDashboard() {
   }>({ isOpen: false });
   const [employeeModal, setEmployeeModal] = useState({ isOpen: false });
   const [selectedEmployeeFilter, setSelectedEmployeeFilter] = useState<string | null>(null);
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+  const handleRefresh = () => {
+    setRefreshTrigger(prev => prev + 1);
+  };
 
   const handleShiftCreate = (date: Date, employeeId?: string) => {
     setShiftModal({
@@ -75,13 +81,13 @@ export function AdminDashboard() {
       });
 
       if (response.ok) {
-        // Refresh the calendar
-        window.location.reload();
+        toast.success('Shift deleted successfully');
+        handleRefresh();
       } else {
-        alert('Error deleting shift');
+        toast.error('Error deleting shift');
       }
     } catch (error) {
-      alert('Error deleting shift');
+      toast.error('Error deleting shift');
     }
   };
 
@@ -161,6 +167,7 @@ export function AdminDashboard() {
                   onShiftEdit={handleShiftEdit}
                   onShiftDelete={handleShiftDelete}
                   selectedEmployeeId={selectedEmployeeFilter}
+                  refreshTrigger={refreshTrigger}
                 />
               </div>
             )}
@@ -209,6 +216,7 @@ export function AdminDashboard() {
         shift={shiftModal.shift}
         defaultDate={shiftModal.date}
         defaultEmployeeId={shiftModal.employeeId}
+        onSuccess={handleRefresh}
       />
 
       <EmployeeModal
