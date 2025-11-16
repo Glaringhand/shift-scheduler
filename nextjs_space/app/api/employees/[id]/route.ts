@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { uploadFile, deleteFile } from "@/lib/s3";
 
 export async function PUT(
   request: NextRequest,
@@ -17,23 +18,86 @@ export async function PUT(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { name, email, phone, positionId, isActive } = body;
+    const formData = await request.formData();
+    const name = formData.get('name') as string;
+    const email = formData.get('email') as string;
+    const phone = formData.get('phone') as string | null;
+    const positionId = formData.get('positionId') as string;
+    const isActive = formData.get('isActive') === 'true';
+    const employeeNumber = formData.get('employeeNumber') as string | null;
+    const hireDate = formData.get('hireDate') as string | null;
+    const contactInfo = formData.get('contactInfo') as string | null;
+    const notes = formData.get('notes') as string | null;
+    const profilePhotoFile = formData.get('profilePhoto') as File | null;
+    const removePhoto = formData.get('removePhoto') === 'true';
+
+    // Get current employee data
+    const currentEmployee = await prisma.user.findUnique({
+      where: { id: params.id },
+      select: { profilePhoto: true }
+    });
+
+    // Handle profile photo upload/deletion
+    let profilePhotoUrl: string | null | undefined = undefined;
+    
+    if (removePhoto && currentEmployee?.profilePhoto) {
+      // Delete old photo from S3
+      try {
+        await deleteFile(currentEmployee.profilePhoto);
+      } catch (deleteError) {
+        console.error('Error deleting old photo:', deleteError);
+      }
+      profilePhotoUrl = null;
+    } else if (profilePhotoFile && profilePhotoFile.size > 0) {
+      // Delete old photo if exists
+      if (currentEmployee?.profilePhoto) {
+        try {
+          await deleteFile(currentEmployee.profilePhoto);
+        } catch (deleteError) {
+          console.error('Error deleting old photo:', deleteError);
+        }
+      }
+      
+      // Upload new photo
+      try {
+        const buffer = Buffer.from(await profilePhotoFile.arrayBuffer());
+        const fileName = `profile-photos/${Date.now()}-${profilePhotoFile.name}`;
+        profilePhotoUrl = await uploadFile(buffer, fileName);
+      } catch (uploadError) {
+        console.error('Error uploading profile photo:', uploadError);
+      }
+    }
+
+    const updateData: any = {
+      name,
+      email,
+      phone: phone || null,
+      positionId,
+      isActive,
+      employeeNumber: employeeNumber || null,
+      hireDate: hireDate ? new Date(hireDate) : null,
+      contactInfo: contactInfo || null,
+      notes: notes || null,
+    };
+
+    // Only update profilePhoto if we have a new value
+    if (profilePhotoUrl !== undefined) {
+      updateData.profilePhoto = profilePhotoUrl;
+    }
 
     const employee = await prisma.user.update({
       where: { id: params.id, role: 'EMPLOYEE' },
-      data: {
-        name,
-        email,
-        phone,
-        positionId,
-        isActive,
-      },
+      data: updateData,
       select: {
         id: true,
         email: true,
         name: true,
         phone: true,
+        employeeNumber: true,
+        hireDate: true,
+        profilePhoto: true,
+        contactInfo: true,
+        notes: true,
         positionId: true,
         position: {
           select: {

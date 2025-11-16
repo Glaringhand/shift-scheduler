@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { uploadFile } from "@/lib/s3";
 
 export async function GET() {
   try {
@@ -23,6 +24,11 @@ export async function GET() {
         phone: true,
         isActive: true,
         createdAt: true,
+        employeeNumber: true,
+        hireDate: true,
+        profilePhoto: true,
+        contactInfo: true,
+        notes: true,
         positionId: true,
         position: {
           select: {
@@ -53,7 +59,7 @@ export async function GET() {
           take: 3,
         },
       },
-      orderBy: { name: 'asc' },
+      orderBy: { employeeNumber: 'asc' },
     });
 
     return NextResponse.json({ employees });
@@ -61,6 +67,27 @@ export async function GET() {
     console.error("Error fetching employees:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
+}
+
+// Helper function to generate employee number
+async function generateEmployeeNumber(): Promise<string> {
+  const lastEmployee = await prisma.user.findFirst({
+    where: {
+      role: 'EMPLOYEE',
+      employeeNumber: { not: null },
+    },
+    orderBy: { employeeNumber: 'desc' },
+    select: { employeeNumber: true },
+  });
+
+  if (!lastEmployee?.employeeNumber) {
+    return 'EMP001';
+  }
+
+  // Extract number from format EMP001
+  const lastNumber = parseInt(lastEmployee.employeeNumber.replace('EMP', ''));
+  const nextNumber = lastNumber + 1;
+  return `EMP${nextNumber.toString().padStart(3, '0')}`;
 }
 
 export async function POST(request: NextRequest) {
@@ -71,8 +98,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { name, email, phone, positionId, sendInvite = true } = body;
+    const formData = await request.formData();
+    const name = formData.get('name') as string;
+    const email = formData.get('email') as string;
+    const phone = formData.get('phone') as string | null;
+    const positionId = formData.get('positionId') as string;
+    const employeeNumber = formData.get('employeeNumber') as string | null;
+    const hireDate = formData.get('hireDate') as string | null;
+    const contactInfo = formData.get('contactInfo') as string | null;
+    const notes = formData.get('notes') as string | null;
+    const profilePhotoFile = formData.get('profilePhoto') as File | null;
 
     if (!name || !email) {
       return NextResponse.json({ error: "Name and email are required" }, { status: 400 });
@@ -91,8 +126,21 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "User already exists with this email" }, { status: 400 });
     }
 
-    // Generate temporary password
-    const tempPassword = Math.random().toString(36).substring(2, 10);
+    // Generate employee number if not provided
+    const finalEmployeeNumber = employeeNumber || await generateEmployeeNumber();
+
+    // Upload profile photo if provided
+    let profilePhotoUrl: string | null = null;
+    if (profilePhotoFile && profilePhotoFile.size > 0) {
+      try {
+        const buffer = Buffer.from(await profilePhotoFile.arrayBuffer());
+        const fileName = `profile-photos/${Date.now()}-${profilePhotoFile.name}`;
+        profilePhotoUrl = await uploadFile(buffer, fileName);
+      } catch (uploadError) {
+        console.error('Error uploading profile photo:', uploadError);
+        // Continue without photo if upload fails
+      }
+    }
 
     const employee = await prisma.user.create({
       data: {
@@ -100,6 +148,11 @@ export async function POST(request: NextRequest) {
         name,
         phone: phone || null,
         positionId,
+        employeeNumber: finalEmployeeNumber,
+        hireDate: hireDate ? new Date(hireDate) : null,
+        contactInfo: contactInfo || null,
+        notes: notes || null,
+        profilePhoto: profilePhotoUrl,
         password: null, // Will be set when user accepts invitation
         role: 'EMPLOYEE',
         inviteToken: Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2),
@@ -110,6 +163,11 @@ export async function POST(request: NextRequest) {
         email: true,
         name: true,
         phone: true,
+        employeeNumber: true,
+        hireDate: true,
+        profilePhoto: true,
+        contactInfo: true,
+        notes: true,
         positionId: true,
         position: {
           select: {
@@ -124,11 +182,9 @@ export async function POST(request: NextRequest) {
       }
     });
 
-    // TODO: Send invitation email (for now just return the temp password)
     return NextResponse.json({
       message: "Employee created successfully",
       employee,
-      tempPassword, // In production, this would be sent via email
     });
 
   } catch (error) {

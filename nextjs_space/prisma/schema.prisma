@@ -10,21 +10,32 @@ datasource db {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  name          String?
-  password      String?
-  phone         String?
-  role          UserRole  @default(EMPLOYEE)
-  isActive      Boolean   @default(true)
-  inviteToken   String?   @unique
-  inviteExpires DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  id                    String    @id @default(cuid())
+  email                 String    @unique
+  name                  String?
+  password              String?
+  phone                 String?
+  role                  UserRole  @default(EMPLOYEE)
+  isActive              Boolean   @default(true)
+  inviteToken           String?   @unique
+  inviteExpires         DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  // Employee Management Fields
+  employeeNumber        String?   @unique
+  hireDate              DateTime?
+  profilePhoto          String?   // Cloud storage URL
+  contactInfo           String?   // JSON string for additional contact methods
+  notes                 String?   @db.Text
+
+  // Password Reset
+  passwordResetToken    String?   @unique
+  passwordResetExpires  DateTime?
 
   // Default position for employee
-  positionId    String?
-  position      Position?  @relation(fields: [positionId], references: [id], onDelete: SetNull)
+  positionId            String?
+  position              Position?  @relation(fields: [positionId], references: [id], onDelete: SetNull)
 
   // Relations
   accounts         Account[]
