@@ -48,6 +48,9 @@ export function WeeklyCalendar({
   const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [scheduleStatus, setScheduleStatus] = useState<'DRAFT' | 'PUBLISHED'>('DRAFT');
+  const [selectedShifts, setSelectedShifts] = useState<Set<string>>(new Set());
+  const [draggedShift, setDraggedShift] = useState<Shift | null>(null);
+  const [bulkActionMode, setBulkActionMode] = useState(false);
 
   const weekDates = getWeekDates(currentWeek);
   const isAdmin = session?.user?.role === 'ADMIN';
@@ -153,6 +156,155 @@ export function WeeklyCalendar({
     }
   };
 
+  const toggleShiftSelection = (shiftId: string) => {
+    const newSelection = new Set(selectedShifts);
+    if (newSelection.has(shiftId)) {
+      newSelection.delete(shiftId);
+    } else {
+      newSelection.add(shiftId);
+    }
+    setSelectedShifts(newSelection);
+  };
+
+  const selectAllShifts = () => {
+    if (selectedShifts.size === shifts.length) {
+      setSelectedShifts(new Set());
+    } else {
+      setSelectedShifts(new Set(shifts.map(s => s.id)));
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedShifts.size === 0) {
+      toast.error('No shifts selected');
+      return;
+    }
+
+    if (!confirm(`Are you sure you want to delete ${selectedShifts.size} selected shift(s)?`)) {
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/shifts/bulk-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ shiftIds: Array.from(selectedShifts) }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        toast.success(data.message);
+        setSelectedShifts(new Set());
+        setBulkActionMode(false);
+        fetchShifts();
+      } else {
+        toast.error(data.error || 'Failed to delete shifts');
+      }
+    } catch (error) {
+      toast.error('Failed to delete shifts');
+    }
+  };
+
+  const handleBulkCopy = async () => {
+    if (selectedShifts.size === 0) {
+      toast.error('No shifts selected');
+      return;
+    }
+
+    const daysToAdd = prompt('How many days ahead should the shifts be copied? (e.g., 7 for next week)');
+    
+    if (!daysToAdd || isNaN(parseInt(daysToAdd))) {
+      return;
+    }
+
+    const firstShift = shifts.find(s => selectedShifts.has(s.id));
+    if (!firstShift) return;
+
+    const originalDate = new Date(firstShift.date);
+    const targetDate = new Date(originalDate);
+    targetDate.setDate(originalDate.getDate() + parseInt(daysToAdd));
+
+    try {
+      const response = await fetch('/api/shifts/bulk-copy', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          shiftIds: Array.from(selectedShifts),
+          targetDate: targetDate.toISOString().split('T')[0]
+        }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        toast.success(data.message);
+        setSelectedShifts(new Set());
+        setBulkActionMode(false);
+        fetchShifts();
+      } else {
+        toast.error(data.error || 'Failed to copy shifts');
+      }
+    } catch (error) {
+      toast.error('Failed to copy shifts');
+    }
+  };
+
+  const handleDragStart = (e: React.DragEvent, shift: Shift) => {
+    e.dataTransfer.effectAllowed = 'copy';
+    setDraggedShift(shift);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+  };
+
+  const handleDrop = async (e: React.DragEvent, targetDate: Date, targetEmployeeId: string) => {
+    e.preventDefault();
+    
+    if (!draggedShift) return;
+
+    // Don't copy if dropped on same date and employee
+    const targetDateStr = targetDate.toISOString().split('T')[0];
+    const originalDateStr = draggedShift.date.split('T')[0];
+    
+    if (targetDateStr === originalDateStr && targetEmployeeId === draggedShift.employee.id) {
+      setDraggedShift(null);
+      return;
+    }
+
+    try {
+      const response = await fetch('/api/shifts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          date: targetDateStr,
+          startTime: draggedShift.startTime,
+          endTime: draggedShift.endTime,
+          breakMinutes: draggedShift.breakMinutes,
+          employeeId: targetEmployeeId,
+          positionId: draggedShift.position.id,
+          notes: draggedShift.notes,
+          color: draggedShift.color,
+          status: draggedShift.status,
+        }),
+      });
+
+      if (response.ok) {
+        toast.success('Shift copied successfully');
+        fetchShifts();
+      } else {
+        const data = await response.json();
+        toast.error(data.error || 'Failed to copy shift');
+      }
+    } catch (error) {
+      toast.error('Failed to copy shift');
+    } finally {
+      setDraggedShift(null);
+    }
+  };
+
   const getShiftsForDateAndEmployee = (date: Date, employeeId: string) => {
     const dateStr = date.toISOString().split('T')[0];
     return shifts?.filter(shift => 
@@ -228,17 +380,58 @@ export function WeeklyCalendar({
           </div>
 
           {isAdmin && (
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap">
               <button
-                onClick={() => publishSchedule(scheduleStatus === 'PUBLISHED' ? 'unpublish' : 'publish')}
+                onClick={() => {
+                  setBulkActionMode(!bulkActionMode);
+                  setSelectedShifts(new Set());
+                }}
                 className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
-                  scheduleStatus === 'PUBLISHED'
-                    ? 'bg-yellow-100 text-yellow-800 hover:bg-yellow-200'
-                    : 'bg-green-100 text-green-800 hover:bg-green-200'
+                  bulkActionMode
+                    ? 'bg-blue-600 text-white hover:bg-blue-700'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 }`}
               >
-                {scheduleStatus === 'PUBLISHED' ? 'Unpublish' : 'Publish'} Schedule
+                {bulkActionMode ? 'Exit Selection Mode' : 'Select Multiple'}
               </button>
+              
+              {bulkActionMode && (
+                <>
+                  <button
+                    onClick={selectAllShifts}
+                    className="px-4 py-2 text-sm font-medium bg-gray-100 text-gray-700 hover:bg-gray-200 rounded-lg transition-colors"
+                  >
+                    {selectedShifts.size === shifts.length ? 'Deselect All' : `Select All (${shifts.length})`}
+                  </button>
+                  <button
+                    onClick={handleBulkCopy}
+                    disabled={selectedShifts.size === 0}
+                    className="px-4 py-2 text-sm font-medium bg-blue-100 text-blue-800 hover:bg-blue-200 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
+                  >
+                    Copy ({selectedShifts.size})
+                  </button>
+                  <button
+                    onClick={handleBulkDelete}
+                    disabled={selectedShifts.size === 0}
+                    className="px-4 py-2 text-sm font-medium bg-red-100 text-red-800 hover:bg-red-200 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
+                  >
+                    Delete ({selectedShifts.size})
+                  </button>
+                </>
+              )}
+              
+              {!bulkActionMode && (
+                <button
+                  onClick={() => publishSchedule(scheduleStatus === 'PUBLISHED' ? 'unpublish' : 'publish')}
+                  className={`px-4 py-2 text-sm font-medium rounded-lg transition-colors ${
+                    scheduleStatus === 'PUBLISHED'
+                      ? 'bg-yellow-100 text-yellow-800 hover:bg-yellow-200'
+                      : 'bg-green-100 text-green-800 hover:bg-green-200'
+                  }`}
+                >
+                  {scheduleStatus === 'PUBLISHED' ? 'Unpublish' : 'Publish'} Schedule
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -289,10 +482,12 @@ export function WeeklyCalendar({
                   key={dayIndex}
                   className="p-2 border-r border-gray-200 last:border-r-0 min-h-[120px] relative group cursor-pointer hover:bg-gray-50"
                   onClick={() => {
-                    if (isAdmin && onShiftCreate) {
+                    if (isAdmin && onShiftCreate && !bulkActionMode) {
                       onShiftCreate(date, employee?.id);
                     }
                   }}
+                  onDragOver={isAdmin ? handleDragOver : undefined}
+                  onDrop={isAdmin ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
                 >
                   {/* Add Shift Button (Admin Only) */}
                   {isAdmin && (
@@ -305,20 +500,37 @@ export function WeeklyCalendar({
                   {getShiftsForDateAndEmployee(date, employee?.id || '')?.map((shift) => (
                     <div
                       key={shift?.id}
-                      className="mb-1 p-2 rounded text-white text-xs cursor-pointer hover:shadow-md transition-shadow relative group"
+                      draggable={isAdmin && !bulkActionMode}
+                      onDragStart={(e) => isAdmin && !bulkActionMode && handleDragStart(e, shift)}
+                      className={`mb-1 p-2 rounded text-white text-xs cursor-pointer hover:shadow-md transition-shadow relative group ${
+                        selectedShifts.has(shift?.id) ? 'ring-2 ring-white ring-offset-2' : ''
+                      }`}
                       style={{ backgroundColor: shift?.color || shift?.position?.color }}
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (isAdmin && onShiftEdit) {
+                        if (bulkActionMode && isAdmin) {
+                          toggleShiftSelection(shift?.id);
+                        } else if (isAdmin && onShiftEdit) {
                           onShiftEdit(shift);
                         }
                       }}
                     >
                       <div className="flex items-center justify-between">
-                        <div className="font-medium">
-                          {formatTime(shift?.startTime || '')} - {formatTime(shift?.endTime || '')}
+                        <div className="flex items-center gap-2 flex-1">
+                          {bulkActionMode && isAdmin && (
+                            <input
+                              type="checkbox"
+                              checked={selectedShifts.has(shift?.id)}
+                              onChange={() => toggleShiftSelection(shift?.id)}
+                              onClick={(e) => e.stopPropagation()}
+                              className="w-3 h-3 rounded"
+                            />
+                          )}
+                          <div className="font-medium">
+                            {formatTime(shift?.startTime || '')} - {formatTime(shift?.endTime || '')}
+                          </div>
                         </div>
-                        {isAdmin && (
+                        {isAdmin && !bulkActionMode && (
                           <div className="opacity-0 group-hover:opacity-100 flex gap-1">
                             <button
                               onClick={(e) => {

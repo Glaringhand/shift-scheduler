@@ -8,12 +8,14 @@ import { ShiftModal } from '@/components/admin/shift-modal';
 import { EmployeeModal } from '@/components/admin/employee-modal';
 import { TimeOffRequests } from '@/components/admin/time-off-requests';
 import { QuickStats } from '@/components/admin/quick-stats';
+import { TemplateManagement } from '@/components/admin/template-management';
 import { 
   Calendar, 
   Users, 
   Clock, 
   Plus,
   Filter,
+  FileText,
 } from 'lucide-react';
 
 interface Shift {
@@ -85,6 +87,7 @@ export function AdminDashboard() {
 
   const tabs = [
     { id: 'schedule', label: 'Schedule', icon: Calendar },
+    { id: 'templates', label: 'Shift Templates', icon: FileText },
     { id: 'employees', label: 'Employees', icon: Users },
     { id: 'requests', label: 'Time-off Requests', icon: Clock },
   ];
@@ -160,6 +163,10 @@ export function AdminDashboard() {
                   selectedEmployeeId={selectedEmployeeFilter}
                 />
               </div>
+            )}
+
+            {activeTab === 'templates' && (
+              <TemplateManagement />
             )}
 
             {activeTab === 'employees' && (

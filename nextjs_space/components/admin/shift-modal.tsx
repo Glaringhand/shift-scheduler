@@ -39,6 +39,16 @@ interface Position {
   color: string;
 }
 
+interface ShiftTemplate {
+  id: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  breakMinutes: number;
+  color: string;
+  position: Position | null;
+}
+
 interface ShiftModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -73,6 +83,8 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
   
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [positions, setPositions] = useState<Position[]>([]);
+  const [templates, setTemplates] = useState<ShiftTemplate[]>([]);
+  const [selectedTemplate, setSelectedTemplate] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -113,14 +125,16 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [employeesRes, positionsRes] = await Promise.all([
+      const [employeesRes, positionsRes, templatesRes] = await Promise.all([
         fetch('/api/employees'),
         fetch('/api/positions'),
+        fetch('/api/shift-templates'),
       ]);
 
-      const [employeesData, positionsData] = await Promise.all([
+      const [employeesData, positionsData, templatesData] = await Promise.all([
         employeesRes.json(),
         positionsRes.json(),
+        templatesRes.json(),
       ]);
 
       if (employeesRes.ok) {
@@ -130,10 +144,34 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
       if (positionsRes.ok) {
         setPositions(positionsData.positions || []);
       }
+
+      if (templatesRes.ok) {
+        setTemplates(templatesData || []);
+      }
     } catch (error) {
       console.error('Error fetching data:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleTemplateSelect = (templateId: string) => {
+    setSelectedTemplate(templateId);
+    
+    if (!templateId) return;
+    
+    const template = templates.find(t => t.id === templateId);
+    if (template) {
+      setFormData({
+        ...formData,
+        startTime: template.startTime,
+        endTime: template.endTime,
+        breakMinutes: template.breakMinutes,
+        color: template.color,
+        positionId: template.position?.id || formData.positionId,
+      });
+      
+      toast.success(`Loaded template: ${template.name}`);
     }
   };
 
@@ -199,6 +237,30 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-6">
+            {/* Template Selector */}
+            {!shift && templates.length > 0 && (
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  🚀 Quick Start: Load from Shift Template
+                </label>
+                <select
+                  value={selectedTemplate}
+                  onChange={(e) => handleTemplateSelect(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white"
+                >
+                  <option value="">Select a template (optional)...</option>
+                  {templates.map((template) => (
+                    <option key={template.id} value={template.id}>
+                      {template.name} ({template.startTime} - {template.endTime})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-500 mt-1">
+                  Select a template to auto-fill shift details, then customize as needed
+                </p>
+              </div>
+            )}
+
             {/* Date and Time */}
             <div className="grid md:grid-cols-3 gap-4">
               <div>
