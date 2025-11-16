@@ -91,12 +91,16 @@ export function AdminDashboard() {
       const response = await fetch('/api/employees');
       if (response.ok) {
         const data = await response.json();
-        setEmployees(data);
+        // API returns { employees: [...] }, so extract the array
+        setEmployees(Array.isArray(data) ? data : (data.employees || []));
       } else {
         toast.error('Failed to load employees');
+        setEmployees([]);
       }
     } catch (error) {
+      console.error('Error loading employees:', error);
       toast.error('Error loading employees');
+      setEmployees([]);
     } finally {
       setLoadingEmployees(false);
     }
