@@ -33,6 +33,7 @@ interface Shift {
   color: string;
   notes: string | null;
   status: 'DRAFT' | 'PUBLISHED';
+  templateName: string | null;
   employee: {
     id: string;
     name: string | null;

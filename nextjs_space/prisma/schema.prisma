@@ -129,6 +129,7 @@ model Shift {
   color        String     @default("#3B82F6")
   totalHours   Float?     // Calculated field
   status       ShiftStatus @default(DRAFT)
+  templateName String?    // Name of shift template used, null for manual shifts
   
   // Relations
   employeeId   String

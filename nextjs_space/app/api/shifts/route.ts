@@ -46,12 +46,30 @@ export async function GET(request: NextRequest) {
 
     const shifts = await prisma.shift.findMany({
       where: whereConditions,
-      include: {
+      select: {
+        id: true,
+        date: true,
+        startTime: true,
+        endTime: true,
+        breakMinutes: true,
+        totalHours: true,
+        color: true,
+        notes: true,
+        status: true,
+        templateName: true,
+        employeeId: true,
         employee: {
           select: {
             id: true,
             name: true,
             email: true,
+            position: {
+              select: {
+                id: true,
+                name: true,
+                color: true,
+              }
+            }
           }
         },
         position: {
@@ -93,7 +111,8 @@ export async function POST(request: NextRequest) {
       positionId,
       notes = null,
       color,
-      status = 'DRAFT'
+      status = 'DRAFT',
+      templateName = null
     } = body;
 
     if (!date || !startTime || !endTime || !employeeId || !positionId) {
@@ -118,6 +137,7 @@ export async function POST(request: NextRequest) {
         totalHours,
         status: status.toUpperCase(),
         createdById: session.user.id,
+        templateName,
       },
       include: {
         employee: {

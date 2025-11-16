@@ -28,7 +28,8 @@ export async function PUT(
       positionId,
       notes,
       color,
-      status
+      status,
+      templateName
     } = body;
 
     // Calculate total hours
@@ -47,6 +48,7 @@ export async function PUT(
         color,
         totalHours,
         status: status ? status.toUpperCase() : undefined,
+        templateName: templateName !== undefined ? templateName : undefined,
       },
       include: {
         employee: {

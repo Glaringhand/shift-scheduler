@@ -17,10 +17,16 @@ interface Shift {
   color: string;
   notes: string | null;
   status: 'DRAFT' | 'PUBLISHED';
+  templateName: string | null;
   employee: {
     id: string;
     name: string | null;
     email: string;
+    position?: {
+      id: string;
+      name: string;
+      color: string;
+    };
   };
   position: {
     id: string;
@@ -474,6 +480,17 @@ export function WeeklyCalendar({
                   <div className="text-xs text-muted-foreground truncate mt-1">
                     {employee?.email}
                   </div>
+                  {employee?.position && (
+                    <div className="text-xs truncate mt-1 flex items-center gap-1">
+                      <span
+                        className="inline-block w-2 h-2 rounded-full"
+                        style={{ backgroundColor: employee.position.color }}
+                      />
+                      <span style={{ color: employee.position.color }} className="font-medium">
+                        {employee.position.name}
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <div className="neu-badge text-xs text-primary inline-flex items-center px-2.5 py-1 shrink-0">
                   <Clock className="w-3 h-3 inline mr-1" />
@@ -539,7 +556,7 @@ export function WeeklyCalendar({
                               {formatTime(shift?.startTime || '')} - {formatTime(shift?.endTime || '')}
                             </div>
                             <div className="text-xs opacity-90 font-medium">
-                              {shift?.position?.name}
+                              {shift?.templateName || 'Manually Mod Shift'}
                             </div>
                             <div className="text-xs opacity-90 font-medium ml-auto">
                               {shift?.totalHours}h

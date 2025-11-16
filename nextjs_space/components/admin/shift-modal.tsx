@@ -15,6 +15,7 @@ interface Shift {
   color: string;
   notes: string | null;
   status: 'DRAFT' | 'PUBLISHED';
+  templateName: string | null;
   employee: {
     id: string;
     name: string | null;
@@ -98,6 +99,7 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
     notes: '',
     color: '#3B82F6',
     status: 'DRAFT' as 'DRAFT' | 'PUBLISHED',
+    templateName: null as string | null,
   });
   
   const [employees, setEmployees] = useState<Employee[]>([]);
@@ -122,6 +124,7 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
           notes: shift.notes || '',
           color: shift.color,
           status: shift.status,
+          templateName: shift.templateName || null,
         });
       } else {
         // Create mode
@@ -135,6 +138,7 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
           notes: '',
           color: '#3B82F6',
           status: 'DRAFT',
+          templateName: null,
         });
       }
       fetchData();
@@ -204,7 +208,14 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
   const handleTemplateSelect = (templateId: string) => {
     setSelectedTemplate(templateId);
     
-    if (!templateId) return;
+    if (!templateId) {
+      // Reset template name if no template is selected
+      setFormData({
+        ...formData,
+        templateName: null,
+      });
+      return;
+    }
     
     const template = templates.find(t => t.id === templateId);
     if (template) {
@@ -214,6 +225,7 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
         endTime: template.endTime,
         breakMinutes: template.breakMinutes,
         color: template.color,
+        templateName: template.name,
       });
       
       toast.success(`✓ Applied template: ${template.name}`);
