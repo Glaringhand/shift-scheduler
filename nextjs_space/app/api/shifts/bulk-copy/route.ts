@@ -45,18 +45,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Calculate the day offset between original and target date
+    // Calculate week offset to maintain day-of-week positions
+    // Find the Sunday (week start) of the original shifts
     const firstShiftDate = new Date(shiftsToCopy[0].date);
-    const targetDateObj = new Date(targetDate);
-    const dayOffset = Math.floor(
-      (targetDateObj.getTime() - firstShiftDate.getTime()) / (1000 * 60 * 60 * 24)
+    const originalWeekStart = new Date(firstShiftDate);
+    originalWeekStart.setDate(firstShiftDate.getDate() - firstShiftDate.getDay());
+    originalWeekStart.setHours(0, 0, 0, 0);
+
+    // Parse target week start
+    const targetWeekStart = new Date(targetDate);
+    const dayOfWeekInTarget = targetWeekStart.getDay();
+    
+    // Adjust to get the Sunday of the target week
+    const targetSunday = new Date(targetWeekStart);
+    targetSunday.setDate(targetWeekStart.getDate() - dayOfWeekInTarget);
+    targetSunday.setHours(0, 0, 0, 0);
+
+    // Calculate the week offset in days
+    const weekOffset = Math.floor(
+      (targetSunday.getTime() - originalWeekStart.getTime()) / (1000 * 60 * 60 * 24)
     );
 
-    // Create new shifts with updated dates
+    // Create new shifts with updated dates, maintaining day-of-week
     const newShifts = shiftsToCopy.map((shift) => {
       const originalDate = new Date(shift.date);
       const newDate = new Date(originalDate);
-      newDate.setDate(originalDate.getDate() + dayOffset);
+      newDate.setDate(originalDate.getDate() + weekOffset);
 
       return {
         date: newDate,
@@ -69,6 +83,7 @@ export async function POST(request: NextRequest) {
         status: shift.status,
         employeeId: shift.employeeId,
         positionId: shift.positionId,
+        templateName: shift.templateName,
         createdById: session.user.id,
       };
     });

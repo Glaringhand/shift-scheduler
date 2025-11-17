@@ -108,3 +108,47 @@ export function getPayPeriodWeekLabel(date: Date): string {
   const { weekInPeriod } = getPayPeriodInfo(date);
   return weekInPeriod === 1 ? 'First Week' : 'Second Week';
 }
+
+// Get all dates for the current pay period (14 days)
+export function getPayPeriodDates(date: Date): Date[] {
+  const { periodStartDate } = getPayPeriodInfo(date);
+  const dates = [];
+  
+  for (let i = 0; i < PAY_PERIOD_LENGTH_DAYS; i++) {
+    const day = new Date(periodStartDate);
+    day.setDate(periodStartDate.getDate() + i);
+    dates.push(day);
+  }
+  
+  return dates;
+}
+
+// Get all weeks in the current month (as arrays of 7 dates each)
+export function getMonthWeeks(date: Date): Date[][] {
+  const year = date.getFullYear();
+  const month = date.getMonth();
+  
+  // Get first day of month and find its Sunday
+  const firstOfMonth = new Date(year, month, 1);
+  const firstSunday = new Date(firstOfMonth);
+  firstSunday.setDate(firstOfMonth.getDate() - firstOfMonth.getDay());
+  
+  // Get last day of month and find its Saturday
+  const lastOfMonth = new Date(year, month + 1, 0);
+  const lastSaturday = new Date(lastOfMonth);
+  lastSaturday.setDate(lastOfMonth.getDate() + (6 - lastOfMonth.getDay()));
+  
+  const weeks = [];
+  let currentDate = new Date(firstSunday);
+  
+  while (currentDate <= lastSaturday) {
+    const week = [];
+    for (let i = 0; i < 7; i++) {
+      week.push(new Date(currentDate));
+      currentDate.setDate(currentDate.getDate() + 1);
+    }
+    weeks.push(week);
+  }
+  
+  return weeks;
+}

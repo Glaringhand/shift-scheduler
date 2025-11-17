@@ -3,7 +3,7 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Edit, Trash2, Clock, User, Calendar as CalendarIcon, Copy } from 'lucide-react';
-import { formatDate, getWeekDates, formatTime, getPayPeriodWeekLabel } from '@/lib/utils';
+import { formatDate, getWeekDates, formatTime, getPayPeriodWeekLabel, getPayPeriodDates, getMonthWeeks } from '@/lib/utils';
 import { useSession } from 'next-auth/react';
 import toast from 'react-hot-toast';
 
@@ -67,16 +67,35 @@ export function WeeklyCalendar({
   const weekPickerRef = useRef<HTMLDivElement>(null);
   const copyPickerRef = useRef<HTMLDivElement>(null);
 
-  const weekDates = getWeekDates(currentWeek);
   const isAdmin = session?.user?.role === 'ADMIN';
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
+  // Calculate dates based on view range
+  const getDatesToShow = (): Date[] => {
+    if (viewRange === 'week') {
+      return getWeekDates(currentWeek);
+    } else if (viewRange === 'payPeriod') {
+      return getPayPeriodDates(currentWeek);
+    } else if (viewRange === 'month') {
+      const weeks = getMonthWeeks(currentWeek);
+      return weeks.flat(); // Flatten all weeks into single array
+    }
+    return getWeekDates(currentWeek);
+  };
+
+  const datesToShow = getDatesToShow();
+  const weekDates = getWeekDates(currentWeek); // Keep for navigation reference
+
   const fetchShifts = async () => {
     try {
-      const sunday = weekDates[0];
+      // Fetch shifts for the entire date range
+      const startDate = datesToShow[0];
+      const endDate = datesToShow[datesToShow.length - 1];
+      
       const params = new URLSearchParams({
-        weekStart: sunday.toISOString().split('T')[0],
+        startDate: startDate.toISOString().split('T')[0],
+        endDate: endDate.toISOString().split('T')[0],
       });
 
       if (selectedEmployeeId) {
@@ -234,24 +253,17 @@ export function WeeklyCalendar({
   };
 
   const copyShiftsToWeek = async (targetWeekStart: Date) => {
-    const firstShift = shifts.find(s => selectedShifts.has(s.id));
-    if (!firstShift) return;
+    if (selectedShifts.size === 0) return;
 
-    // Calculate day offset from source shift to target week
-    const originalDate = new Date(firstShift.date);
-    const originalWeekStart = getWeekDates(originalDate)[0];
-    const daysDiff = Math.floor((targetWeekStart.getTime() - originalWeekStart.getTime()) / (1000 * 60 * 60 * 24));
-
-    const targetDate = new Date(originalDate);
-    targetDate.setDate(originalDate.getDate() + daysDiff);
-
+    // The API expects the target week's Sunday (start date)
+    // It will automatically preserve the day-of-week for each shift
     try {
       const response = await fetch('/api/shifts/bulk-copy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
           shiftIds: Array.from(selectedShifts),
-          targetDate: targetDate.toISOString().split('T')[0]
+          targetDate: targetWeekStart.toISOString().split('T')[0]
         }),
       });
 
@@ -827,155 +839,459 @@ export function WeeklyCalendar({
       {/* Calendar Grid */}
       <div className="overflow-x-auto neu-scrollbar">
         <div className="min-w-full">
-          {/* Days Header */}
-          <div className="grid border-b border-border/50" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
-            <div className="p-4 text-base font-semibold text-foreground border-r border-border/50 neu-pressed">
-              Employee
-            </div>
-            {weekDates?.map((date, index) => (
-              <div key={index} className="p-4 text-center border-r border-border/50 last:border-r-0 neu-pressed">
-                <div className="text-sm font-semibold text-foreground">
-                  {date.toLocaleDateString('en-US', { weekday: 'short' })}
+          {viewRange === 'week' && (
+            <>
+              {/* Single Week View */}
+              {/* Days Header */}
+              <div className="grid border-b border-border/50" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
+                <div className="p-4 text-base font-semibold text-foreground border-r border-border/50 neu-pressed">
+                  Employee
                 </div>
-                <div className="text-xs text-muted-foreground mt-1">
-                  {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Employee Rows */}
-          {getEmployeesToShow()?.map((employee) => (
-            <div key={employee?.id} className="grid border-b border-border/50 min-h-[100px]" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
-              {/* Employee Name Box - More Rectangular */}
-              <div className="p-4 border-r border-border/50 neu-pressed flex items-center justify-between gap-3">
-                <div className="flex-1 min-w-0">
-                  <div className="text-base font-semibold text-foreground truncate">
-                    {employee?.name}
-                  </div>
-                  <div className="text-xs text-muted-foreground truncate mt-1">
-                    {employee?.email}
-                  </div>
-                  {employee?.position && (
-                    <div className="text-xs truncate mt-1 flex items-center gap-1">
-                      <span
-                        className="inline-block w-2 h-2 rounded-full"
-                        style={{ backgroundColor: employee.position.color }}
-                      />
-                      <span style={{ color: employee.position.color }} className="font-medium">
-                        {employee.position.name}
-                      </span>
+                {datesToShow?.map((date, index) => (
+                  <div key={index} className="p-4 text-center border-r border-border/50 last:border-r-0 neu-pressed">
+                    <div className="text-sm font-semibold text-foreground">
+                      {date.toLocaleDateString('en-US', { weekday: 'short' })}
                     </div>
-                  )}
-                </div>
-                <div className="neu-badge text-xs text-primary inline-flex items-center px-2.5 py-1 shrink-0">
-                  <Clock className="w-3 h-3 inline mr-1" />
-                  {calculateWeeklyHours(employee?.id || '')?.toFixed(1)}h
-                </div>
+                    <div className="text-xs text-muted-foreground mt-1">
+                      {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    </div>
+                  </div>
+                ))}
               </div>
 
-              {/* Daily Cells */}
-              {weekDates?.map((date, dayIndex) => (
-                <div
-                  key={dayIndex}
-                  className="p-2 border-r border-border/50 last:border-r-0 min-h-[100px] relative group cursor-pointer neu-calendar-cell hover:shadow-inner transition-all"
-                  onClick={() => {
-                    if (isAdmin && onShiftCreate && !bulkActionMode) {
-                      onShiftCreate(date, employee?.id);
-                    }
-                  }}
-                  onDragOver={isAdmin ? handleDragOver : undefined}
-                  onDrop={isAdmin ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
-                >
-                  {/* Add Shift Button (Admin Only) */}
-                  {isAdmin && (
-                    <button className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 neu-button p-1.5 text-muted-foreground hover:text-primary transition-all">
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-
-                  {/* Shifts for this day and employee - Wide Rectangular Cards */}
-                  {getShiftsForDateAndEmployee(date, employee?.id || '')?.map((shift) => (
-                    <div
-                      key={shift?.id}
-                      draggable={isAdmin && !bulkActionMode}
-                      onDragStart={(e) => isAdmin && !bulkActionMode && handleDragStart(e, shift)}
-                      className={`mb-2 px-4 py-3 text-white cursor-pointer relative group/shift neu-shift-card ${
-                        selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
-                      }`}
-                      style={{ 
-                        background: `linear-gradient(135deg, ${shift?.color || shift?.position?.color} 0%, ${shift?.color || shift?.position?.color}dd 100%)`,
-                        minHeight: '56px'
-                      }}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (bulkActionMode && isAdmin) {
-                          toggleShiftSelection(shift?.id);
-                        } else if (isAdmin && onShiftEdit) {
-                          onShiftEdit(shift);
-                        }
-                      }}
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 flex-1">
-                          {bulkActionMode && isAdmin && (
-                            <input
-                              type="checkbox"
-                              checked={selectedShifts.has(shift?.id)}
-                              onChange={() => toggleShiftSelection(shift?.id)}
-                              onClick={(e) => e.stopPropagation()}
-                              className="w-3.5 h-3.5 rounded"
-                            />
-                          )}
-                          <div className="flex items-center gap-3 flex-1">
-                            <div className="font-semibold text-sm">
-                              {formatTime(shift?.startTime || '')} - {formatTime(shift?.endTime || '')}
-                            </div>
-                            <div className="text-xs opacity-90 font-medium">
-                              {shift?.templateName || 'Manually Mod Shift'}
-                            </div>
-                            <div className="text-xs opacity-90 font-medium ml-auto">
-                              {shift?.totalHours}h
-                            </div>
-                          </div>
-                        </div>
-                        {isAdmin && !bulkActionMode && (
-                          <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1.5 transition-opacity shrink-0">
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (onShiftEdit) onShiftEdit(shift);
-                              }}
-                              className="text-white/90 hover:text-white p-1 hover:bg-white/20 rounded transition-colors"
-                            >
-                              <Edit className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                if (onShiftDelete) onShiftDelete(shift?.id);
-                              }}
-                              className="text-white/90 hover:text-red-200 p-1 hover:bg-white/20 rounded transition-colors"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
+              {/* Employee Rows */}
+              {getEmployeesToShow()?.map((employee) => (
+                <div key={employee?.id} className="grid border-b border-border/50 min-h-[100px]" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
+                  {/* Employee Name Box */}
+                  <div className="p-4 border-r border-border/50 neu-pressed flex items-center justify-between gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-base font-semibold text-foreground truncate">
+                        {employee?.name}
                       </div>
-                      {shift?.notes && (
-                        <div className="text-xs opacity-75 mt-1.5 truncate pl-0.5">
-                          {shift?.notes}
+                      <div className="text-xs text-muted-foreground truncate mt-1">
+                        {employee?.email}
+                      </div>
+                      {employee?.position && (
+                        <div className="text-xs truncate mt-1 flex items-center gap-1">
+                          <span
+                            className="inline-block w-2 h-2 rounded-full"
+                            style={{ backgroundColor: employee.position.color }}
+                          />
+                          <span style={{ color: employee.position.color }} className="font-medium">
+                            {employee.position.name}
+                          </span>
                         </div>
                       )}
-                      <div className={`absolute -top-1 -right-1 w-2 h-2 rounded-full shadow-md ${
-                        shift?.status === 'PUBLISHED' ? 'bg-green-400' : 'bg-yellow-400'
-                      }`}></div>
+                    </div>
+                    <div className="neu-badge text-xs text-primary inline-flex items-center px-2.5 py-1 shrink-0">
+                      <Clock className="w-3 h-3 inline mr-1" />
+                      {calculateWeeklyHours(employee?.id || '')?.toFixed(1)}h
+                    </div>
+                  </div>
+
+                  {/* Daily Cells */}
+                  {datesToShow?.map((date, dayIndex) => (
+                    <div
+                      key={dayIndex}
+                      className="p-2 border-r border-border/50 last:border-r-0 min-h-[100px] relative group cursor-pointer neu-calendar-cell hover:shadow-inner transition-all"
+                      onClick={() => {
+                        if (isAdmin && onShiftCreate && !bulkActionMode) {
+                          onShiftCreate(date, employee?.id);
+                        }
+                      }}
+                      onDragOver={isAdmin ? handleDragOver : undefined}
+                      onDrop={isAdmin ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
+                    >
+                      {/* Add Shift Button (Admin Only) */}
+                      {isAdmin && (
+                        <button className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 neu-button p-1.5 text-muted-foreground hover:text-primary transition-all">
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
+                      {/* Shifts for this day and employee */}
+                      {getShiftsForDateAndEmployee(date, employee?.id || '')?.map((shift) => (
+                        <div
+                          key={shift?.id}
+                          draggable={isAdmin && !bulkActionMode}
+                          onDragStart={(e) => isAdmin && !bulkActionMode && handleDragStart(e, shift)}
+                          className={`mb-2 px-4 py-3 text-white cursor-pointer relative group/shift neu-shift-card ${
+                            selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
+                          }`}
+                          style={{ 
+                            background: `linear-gradient(135deg, ${shift?.color || shift?.position?.color} 0%, ${shift?.color || shift?.position?.color}dd 100%)`,
+                            minHeight: '56px'
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (bulkActionMode && isAdmin) {
+                              toggleShiftSelection(shift?.id);
+                            } else if (isAdmin && onShiftEdit) {
+                              onShiftEdit(shift);
+                            }
+                          }}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3 flex-1">
+                              {bulkActionMode && isAdmin && (
+                                <input
+                                  type="checkbox"
+                                  checked={selectedShifts.has(shift?.id)}
+                                  onChange={() => toggleShiftSelection(shift?.id)}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="w-3.5 h-3.5 rounded"
+                                />
+                              )}
+                              <div className="flex items-center gap-3 flex-1">
+                                <div className="font-semibold text-sm">
+                                  {formatTime(shift?.startTime || '')} - {formatTime(shift?.endTime || '')}
+                                </div>
+                                <div className="text-xs opacity-90 font-medium">
+                                  {shift?.templateName || 'Manually Mod Shift'}
+                                </div>
+                                <div className="text-xs opacity-90 font-medium ml-auto">
+                                  {shift?.totalHours}h
+                                </div>
+                              </div>
+                            </div>
+                            {isAdmin && !bulkActionMode && (
+                              <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1.5 transition-opacity shrink-0">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (onShiftEdit) onShiftEdit(shift);
+                                  }}
+                                  className="text-white/90 hover:text-white p-1 hover:bg-white/20 rounded transition-colors"
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (onShiftDelete) onShiftDelete(shift?.id);
+                                  }}
+                                  className="text-white/90 hover:text-red-200 p-1 hover:bg-white/20 rounded transition-colors"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          {shift?.notes && (
+                            <div className="text-xs opacity-75 mt-1.5 truncate pl-0.5">
+                              {shift?.notes}
+                            </div>
+                          )}
+                          <div className={`absolute -top-1 -right-1 w-2 h-2 rounded-full shadow-md ${
+                            shift?.status === 'PUBLISHED' ? 'bg-green-400' : 'bg-yellow-400'
+                          }`}></div>
+                        </div>
+                      ))}
                     </div>
                   ))}
                 </div>
               ))}
-            </div>
-          ))}
+            </>
+          )}
+
+          {viewRange === 'payPeriod' && (
+            <>
+              {/* Pay Period View - Two Weeks Side by Side */}
+              {/* Days Header */}
+              <div className="grid border-b border-border/50" style={{ gridTemplateColumns: '280px repeat(14, 1fr)' }}>
+                <div className="p-4 text-base font-semibold text-foreground border-r border-border/50 neu-pressed">
+                  Employee
+                </div>
+                {datesToShow?.map((date, index) => (
+                  <div key={index} className="p-4 text-center border-r border-border/50 last:border-r-0 neu-pressed">
+                    <div className="text-sm font-semibold text-foreground">
+                      {date.toLocaleDateString('en-US', { weekday: 'short' })}
+                    </div>
+                    <div className="text-xs text-muted-foreground mt-1">
+                      {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    </div>
+                    {index === 6 && (
+                      <div className="absolute right-0 top-0 bottom-0 w-1 bg-primary/30" />
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Employee Rows */}
+              {getEmployeesToShow()?.map((employee) => (
+                <div key={employee?.id} className="grid border-b border-border/50 min-h-[100px]" style={{ gridTemplateColumns: '280px repeat(14, 1fr)' }}>
+                  {/* Employee Name Box */}
+                  <div className="p-4 border-r border-border/50 neu-pressed flex items-center justify-between gap-3">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-base font-semibold text-foreground truncate">
+                        {employee?.name}
+                      </div>
+                      <div className="text-xs text-muted-foreground truncate mt-1">
+                        {employee?.email}
+                      </div>
+                      {employee?.position && (
+                        <div className="text-xs truncate mt-1 flex items-center gap-1">
+                          <span
+                            className="inline-block w-2 h-2 rounded-full"
+                            style={{ backgroundColor: employee.position.color }}
+                          />
+                          <span style={{ color: employee.position.color }} className="font-medium">
+                            {employee.position.name}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="neu-badge text-xs text-primary inline-flex items-center px-2.5 py-1 shrink-0">
+                      <Clock className="w-3 h-3 inline mr-1" />
+                      {calculateWeeklyHours(employee?.id || '')?.toFixed(1)}h
+                    </div>
+                  </div>
+
+                  {/* Daily Cells */}
+                  {datesToShow?.map((date, dayIndex) => (
+                    <div
+                      key={dayIndex}
+                      className={`p-2 border-r border-border/50 last:border-r-0 min-h-[100px] relative group cursor-pointer neu-calendar-cell hover:shadow-inner transition-all ${
+                        dayIndex === 6 ? 'border-r-2 border-r-primary/30' : ''
+                      }`}
+                      onClick={() => {
+                        if (isAdmin && onShiftCreate && !bulkActionMode) {
+                          onShiftCreate(date, employee?.id);
+                        }
+                      }}
+                      onDragOver={isAdmin ? handleDragOver : undefined}
+                      onDrop={isAdmin ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
+                    >
+                      {/* Add Shift Button (Admin Only) */}
+                      {isAdmin && (
+                        <button className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 neu-button p-1.5 text-muted-foreground hover:text-primary transition-all">
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
+                      {/* Shifts for this day and employee */}
+                      {getShiftsForDateAndEmployee(date, employee?.id || '')?.map((shift) => (
+                        <div
+                          key={shift?.id}
+                          draggable={isAdmin && !bulkActionMode}
+                          onDragStart={(e) => isAdmin && !bulkActionMode && handleDragStart(e, shift)}
+                          className={`mb-2 px-3 py-2 text-white cursor-pointer relative group/shift neu-shift-card ${
+                            selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
+                          }`}
+                          style={{ 
+                            background: `linear-gradient(135deg, ${shift?.color || shift?.position?.color} 0%, ${shift?.color || shift?.position?.color}dd 100%)`,
+                            minHeight: '48px'
+                          }}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (bulkActionMode && isAdmin) {
+                              toggleShiftSelection(shift?.id);
+                            } else if (isAdmin && onShiftEdit) {
+                              onShiftEdit(shift);
+                            }
+                          }}
+                        >
+                          <div className="flex flex-col gap-1">
+                            {bulkActionMode && isAdmin && (
+                              <input
+                                type="checkbox"
+                                checked={selectedShifts.has(shift?.id)}
+                                onChange={() => toggleShiftSelection(shift?.id)}
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-3 h-3 rounded mb-1"
+                              />
+                            )}
+                            <div className="font-semibold text-xs">
+                              {formatTime(shift?.startTime || '')} - {formatTime(shift?.endTime || '')}
+                            </div>
+                            <div className="text-xs opacity-90">
+                              {shift?.templateName || 'Manual'}
+                            </div>
+                            {isAdmin && !bulkActionMode && (
+                              <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1 mt-1 transition-opacity">
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (onShiftEdit) onShiftEdit(shift);
+                                  }}
+                                  className="text-white/90 hover:text-white p-1 hover:bg-white/20 rounded transition-colors"
+                                >
+                                  <Edit className="w-3 h-3" />
+                                </button>
+                                <button
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (onShiftDelete) onShiftDelete(shift?.id);
+                                  }}
+                                  className="text-white/90 hover:text-red-200 p-1 hover:bg-white/20 rounded transition-colors"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          <div className={`absolute -top-1 -right-1 w-2 h-2 rounded-full shadow-md ${
+                            shift?.status === 'PUBLISHED' ? 'bg-green-400' : 'bg-yellow-400'
+                          }`}></div>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </>
+          )}
+
+          {viewRange === 'month' && (
+            <>
+              {/* Month View - Weeks as Separate Sections */}
+              {(() => {
+                const weeks = getMonthWeeks(currentWeek);
+                return weeks.map((week, weekIdx) => (
+                  <div key={weekIdx} className="mb-4">
+                    {/* Week Label */}
+                    <div className="bg-muted/50 px-4 py-2 text-sm font-semibold text-foreground border-b border-border/50">
+                      Week {weekIdx + 1} - {week[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} to {week[6].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                    </div>
+                    
+                    {/* Days Header */}
+                    <div className="grid border-b border-border/50" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
+                      <div className="p-4 text-base font-semibold text-foreground border-r border-border/50 neu-pressed">
+                        Employee
+                      </div>
+                      {week.map((date, index) => (
+                        <div key={index} className="p-4 text-center border-r border-border/50 last:border-r-0 neu-pressed">
+                          <div className="text-sm font-semibold text-foreground">
+                            {date.toLocaleDateString('en-US', { weekday: 'short' })}
+                          </div>
+                          <div className="text-xs text-muted-foreground mt-1">
+                            {date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Employee Rows for this week */}
+                    {getEmployeesToShow()?.map((employee) => (
+                      <div key={employee?.id} className="grid border-b border-border/50 min-h-[100px]" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
+                        {/* Employee Name Box */}
+                        <div className="p-4 border-r border-border/50 neu-pressed flex items-center justify-between gap-3">
+                          <div className="flex-1 min-w-0">
+                            <div className="text-base font-semibold text-foreground truncate">
+                              {employee?.name}
+                            </div>
+                            <div className="text-xs text-muted-foreground truncate mt-1">
+                              {employee?.email}
+                            </div>
+                            {employee?.position && (
+                              <div className="text-xs truncate mt-1 flex items-center gap-1">
+                                <span
+                                  className="inline-block w-2 h-2 rounded-full"
+                                  style={{ backgroundColor: employee.position.color }}
+                                />
+                                <span style={{ color: employee.position.color }} className="font-medium">
+                                  {employee.position.name}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Daily Cells */}
+                        {week.map((date, dayIndex) => (
+                          <div
+                            key={dayIndex}
+                            className="p-2 border-r border-border/50 last:border-r-0 min-h-[100px] relative group cursor-pointer neu-calendar-cell hover:shadow-inner transition-all"
+                            onClick={() => {
+                              if (isAdmin && onShiftCreate && !bulkActionMode) {
+                                onShiftCreate(date, employee?.id);
+                              }
+                            }}
+                            onDragOver={isAdmin ? handleDragOver : undefined}
+                            onDrop={isAdmin ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
+                          >
+                            {/* Add Shift Button (Admin Only) */}
+                            {isAdmin && (
+                              <button className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 neu-button p-1.5 text-muted-foreground hover:text-primary transition-all">
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+
+                            {/* Shifts for this day and employee */}
+                            {getShiftsForDateAndEmployee(date, employee?.id || '')?.map((shift) => (
+                              <div
+                                key={shift?.id}
+                                draggable={isAdmin && !bulkActionMode}
+                                onDragStart={(e) => isAdmin && !bulkActionMode && handleDragStart(e, shift)}
+                                className={`mb-2 px-3 py-2 text-white cursor-pointer relative group/shift neu-shift-card ${
+                                  selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
+                                }`}
+                                style={{ 
+                                  background: `linear-gradient(135deg, ${shift?.color || shift?.position?.color} 0%, ${shift?.color || shift?.position?.color}dd 100%)`,
+                                  minHeight: '48px'
+                                }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (bulkActionMode && isAdmin) {
+                                    toggleShiftSelection(shift?.id);
+                                  } else if (isAdmin && onShiftEdit) {
+                                    onShiftEdit(shift);
+                                  }
+                                }}
+                              >
+                                <div className="flex flex-col gap-1">
+                                  {bulkActionMode && isAdmin && (
+                                    <input
+                                      type="checkbox"
+                                      checked={selectedShifts.has(shift?.id)}
+                                      onChange={() => toggleShiftSelection(shift?.id)}
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="w-3 h-3 rounded mb-1"
+                                    />
+                                  )}
+                                  <div className="font-semibold text-xs">
+                                    {formatTime(shift?.startTime || '')} - {formatTime(shift?.endTime || '')}
+                                  </div>
+                                  <div className="text-xs opacity-90">
+                                    {shift?.templateName || 'Manual'}
+                                  </div>
+                                  {isAdmin && !bulkActionMode && (
+                                    <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1 mt-1 transition-opacity">
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          if (onShiftEdit) onShiftEdit(shift);
+                                        }}
+                                        className="text-white/90 hover:text-white p-1 hover:bg-white/20 rounded transition-colors"
+                                      >
+                                        <Edit className="w-3 h-3" />
+                                      </button>
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          if (onShiftDelete) onShiftDelete(shift?.id);
+                                        }}
+                                        className="text-white/90 hover:text-red-200 p-1 hover:bg-white/20 rounded transition-colors"
+                                      >
+                                        <Trash2 className="w-3 h-3" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                                <div className={`absolute -top-1 -right-1 w-2 h-2 rounded-full shadow-md ${
+                                  shift?.status === 'PUBLISHED' ? 'bg-green-400' : 'bg-yellow-400'
+                                }`}></div>
+                              </div>
+                            ))}
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                ));
+              })()}
+            </>
+          )}
 
           {getEmployeesToShow()?.length === 0 && (
             <div className="p-8 text-center text-muted-foreground">
