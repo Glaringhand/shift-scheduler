@@ -63,7 +63,8 @@ export function generateInviteToken(): string {
 }
 
 // Pay Period Configuration
-export const PAY_PERIOD_START_DATE = new Date('2025-11-16');
+// Use local time to avoid timezone conversion issues (November is month 10, 0-indexed)
+export const PAY_PERIOD_START_DATE = new Date(2025, 10, 16); // November 16, 2025 in local time
 export const PAY_PERIOD_LENGTH_DAYS = 14; // 2 weeks
 
 export function getPayPeriodInfo(date: Date): {

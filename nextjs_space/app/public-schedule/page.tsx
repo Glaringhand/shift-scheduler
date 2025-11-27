@@ -269,18 +269,18 @@ export default function PublicSchedulePage() {
                 </div>
               </Card>
             ) : (
-              <Card className="p-6 neu-card">
+              <Card className="p-8 neu-card">
                 <div className="w-full overflow-x-auto lg:overflow-x-visible">
                   {/* Table Header */}
-                  <div className="grid gap-1 mb-4" style={{ gridTemplateColumns: '182px repeat(14, minmax(78px, 1fr))' }}>
-                    <div className="font-semibold text-gray-700 p-3 sticky left-0 bg-white z-10">
-                      <User className="h-5 w-5 inline mr-2" />
-                      <span className="text-sm">Employee</span>
+                  <div className="grid gap-1.5 mb-5" style={{ gridTemplateColumns: '240px repeat(14, minmax(102px, 1fr))' }}>
+                    <div className="font-semibold text-gray-700 p-4 sticky left-0 bg-white z-10">
+                      <User className="h-6 w-6 inline mr-2" />
+                      <span className="text-base">Employee</span>
                     </div>
                     {payPeriodDates.map((date, index) => (
-                      <div key={index} className="font-semibold text-gray-700 p-2 text-center text-xs">
+                      <div key={index} className="font-semibold text-gray-700 p-3 text-center text-sm">
                         <div>{daysOfWeek[date.getDay()]}</div>
-                        <div className="text-[11px] text-gray-500 font-normal mt-0.5">
+                        <div className="text-xs text-gray-500 font-normal mt-1">
                           {date.getMonth() + 1}/{date.getDate()}
                         </div>
                       </div>
@@ -291,35 +291,35 @@ export default function PublicSchedulePage() {
                   {employees.map((employee) => (
                     <div
                       key={employee.id}
-                      className="grid gap-1 mb-3 border-b border-gray-200 last:border-0 pb-3"
-                      style={{ gridTemplateColumns: '182px repeat(14, minmax(78px, 1fr))' }}
+                      className="grid gap-1.5 mb-4 border-b border-gray-200 last:border-0 pb-4"
+                      style={{ gridTemplateColumns: '240px repeat(14, minmax(102px, 1fr))' }}
                     >
-                      <div className="p-3 sticky left-0 bg-white z-10">
-                        <div className="font-medium text-gray-900 text-sm">{employee.name}</div>
+                      <div className="p-4 sticky left-0 bg-white z-10">
+                        <div className="font-medium text-gray-900 text-base">{employee.name}</div>
                         {employee.employeeNumber && (
-                          <div className="text-xs text-gray-500 mt-0.5">#{employee.employeeNumber}</div>
+                          <div className="text-sm text-gray-500 mt-1">#{employee.employeeNumber}</div>
                         )}
                       </div>
                       {payPeriodDates.map((date, dayIndex) => {
                         const dayShifts = getShiftsForEmployeeAndDay(employee.name, date);
                         return (
-                          <div key={dayIndex} className="p-1 min-h-[52px]">
+                          <div key={dayIndex} className="p-1.5 min-h-[68px]">
                             {dayShifts.map((shift) => (
                               <div
                                 key={shift.id}
-                                className="mb-1 p-1.5 rounded text-[11px]"
+                                className="mb-1.5 p-2 rounded text-sm"
                                 style={{
                                   backgroundColor: shift.color + '20',
                                   borderLeft: `3px solid ${shift.color}`,
                                 }}
                               >
-                                <div className="font-semibold truncate" style={{ color: shift.color }}>
+                                <div className="font-semibold truncate mb-1" style={{ color: shift.color }}>
                                   {shift.position.name}
                                 </div>
-                                <div className="flex items-center gap-1 mt-1 text-gray-700">
-                                  <Clock className="h-3 w-3 flex-shrink-0" />
-                                  <span className="truncate text-[10px]">
-                                    {shift.startTime.slice(0, 5)}
+                                <div className="flex items-center gap-1 text-gray-700">
+                                  <Clock className="h-3.5 w-3.5 flex-shrink-0" />
+                                  <span className="truncate text-xs font-medium">
+                                    {shift.startTime.slice(0, 5)} - {shift.endTime.slice(0, 5)}
                                   </span>
                                 </div>
                               </div>

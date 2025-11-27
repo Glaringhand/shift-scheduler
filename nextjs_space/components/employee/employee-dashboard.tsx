@@ -15,7 +15,6 @@ import {
   Calendar, 
   Clock, 
   Plus,
-  AlertCircle,
   Users,
 } from 'lucide-react';
 
@@ -91,10 +90,6 @@ export function EmployeeDashboard() {
                         checked={showCoworkers}
                         onCheckedChange={setShowCoworkers}
                       />
-                    </div>
-                    <div className="flex items-center gap-2 text-sm text-gray-600 bg-blue-50 px-3 py-2 rounded-lg">
-                      <AlertCircle className="w-4 h-4 text-blue-600" />
-                      Only published schedules are shown
                     </div>
                   </div>
                 </div>
