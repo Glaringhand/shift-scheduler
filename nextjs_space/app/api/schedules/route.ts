@@ -10,28 +10,36 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.role !== 'ADMIN') {
+    if (!session?.user || (session.user.role !== 'ADMIN' && session.user.role !== 'MANAGER')) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const body = await request.json();
-    const { weekStart, action } = body; // action: 'publish' or 'unpublish'
+    const { weekStart, locationId, action } = body; // action: 'publish' or 'unpublish'
 
-    if (!weekStart || !action) {
+    if (!weekStart || !locationId || !action) {
       return NextResponse.json({
-        error: "Week start date and action are required"
+        error: "Week start date, location, and action are required"
       }, { status: 400 });
+    }
+
+    // For managers, verify they have access to this location
+    if (session.user.role === 'MANAGER') {
+      if (session.user.locationId && session.user.locationId !== locationId) {
+        return NextResponse.json({ error: "Unauthorized for this location" }, { status: 403 });
+      }
     }
 
     const startDate = new Date(weekStart);
 
     if (action === 'publish') {
-      // Update all shifts for this week to published
+      // Update all shifts for this week and location to published
       const endDate = new Date(startDate);
       endDate.setDate(endDate.getDate() + 6);
 
       await prisma.shift.updateMany({
         where: {
+          locationId,
           date: {
             gte: startDate,
             lte: endDate,
@@ -43,7 +51,12 @@ export async function POST(request: NextRequest) {
 
       // Upsert schedule record
       const schedule = await prisma.schedule.upsert({
-        where: { weekStart: startDate },
+        where: { 
+          weekStart_locationId: {
+            weekStart: startDate,
+            locationId
+          }
+        },
         update: {
           status: 'PUBLISHED',
           publishedAt: new Date(),
@@ -51,6 +64,7 @@ export async function POST(request: NextRequest) {
         },
         create: {
           weekStart: startDate,
+          locationId,
           status: 'PUBLISHED',
           publishedAt: new Date(),
           publishedBy: session.user.id,
@@ -63,12 +77,13 @@ export async function POST(request: NextRequest) {
       });
 
     } else if (action === 'unpublish') {
-      // Update all shifts for this week to draft
+      // Update all shifts for this week and location to draft
       const endDate = new Date(startDate);
       endDate.setDate(endDate.getDate() + 6);
 
       await prisma.shift.updateMany({
         where: {
+          locationId,
           date: {
             gte: startDate,
             lte: endDate,
@@ -80,7 +95,12 @@ export async function POST(request: NextRequest) {
 
       // Update schedule record
       const schedule = await prisma.schedule.upsert({
-        where: { weekStart: startDate },
+        where: { 
+          weekStart_locationId: {
+            weekStart: startDate,
+            locationId
+          }
+        },
         update: {
           status: 'DRAFT',
           publishedAt: null,
@@ -88,6 +108,7 @@ export async function POST(request: NextRequest) {
         },
         create: {
           weekStart: startDate,
+          locationId,
           status: 'DRAFT',
         },
       });
@@ -108,31 +129,71 @@ export async function POST(request: NextRequest) {
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { searchParams } = new URL(request.url);
     const weekStart = searchParams.get('weekStart');
+    const locationId = searchParams.get('locationId');
 
-    if (!weekStart) {
-      return NextResponse.json({ error: "Week start date is required" }, { status: 400 });
+    // Check if this is a public request (for public schedule view)
+    const isPublicRequest = !request.headers.get('cookie')?.includes('next-auth');
+
+    // If not public, require session
+    if (!isPublicRequest) {
+      const session = await getServerSession(authOptions);
+      if (!session?.user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
     }
 
-    const schedule = await prisma.schedule.findUnique({
-      where: { weekStart: new Date(weekStart) },
+    // If weekStart and locationId are provided, return specific schedule
+    if (weekStart && locationId) {
+      const schedule = await prisma.schedule.findUnique({
+        where: { 
+          weekStart_locationId: {
+            weekStart: new Date(weekStart),
+            locationId
+          }
+        },
+        include: {
+          location: {
+            select: {
+              id: true,
+              name: true,
+            }
+          }
+        }
+      });
+
+      return NextResponse.json( schedule ? [schedule] : [] );
+    }
+
+    // Otherwise, return all schedules (with optional filters)
+    const whereConditions: any = {};
+    
+    if (weekStart) {
+      whereConditions.weekStart = new Date(weekStart);
+    }
+    
+    if (locationId) {
+      whereConditions.locationId = locationId;
+    }
+
+    const schedules = await prisma.schedule.findMany({
+      where: whereConditions,
+      include: {
+        location: {
+          select: {
+            id: true,
+            name: true,
+          }
+        }
+      },
+      orderBy: [
+        { weekStart: 'desc' },
+        { location: { name: 'asc' } }
+      ]
     });
 
-    return NextResponse.json({ 
-      schedule: schedule || { 
-        weekStart: new Date(weekStart), 
-        status: 'DRAFT',
-        publishedAt: null,
-        publishedBy: null,
-      }
-    });
+    return NextResponse.json(schedules);
   } catch (error) {
     console.error("Error fetching schedule:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

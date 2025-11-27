@@ -5,7 +5,68 @@ import { prisma } from '../lib/db';
 async function main() {
   console.log('🌱 Seeding database...');
 
-  // Create admin user
+  // Create locations first
+  const portStLucie = await prisma.location.upsert({
+    where: { name: 'Port Saint Lucie' },
+    update: {},
+    create: {
+      name: 'Port Saint Lucie',
+      address: '1234 Main St, Port Saint Lucie, FL 34952',
+      phone: '+1-772-555-0001',
+    },
+  });
+
+  const ocala = await prisma.location.upsert({
+    where: { name: 'Ocala' },
+    update: {},
+    create: {
+      name: 'Ocala',
+      address: '5678 Oak Ave, Ocala, FL 34470',
+      phone: '+1-352-555-0002',
+    },
+  });
+
+  const puntaGorda = await prisma.location.upsert({
+    where: { name: 'Punta Gorda' },
+    update: {},
+    create: {
+      name: 'Punta Gorda',
+      address: '9101 Harbor Blvd, Punta Gorda, FL 33950',
+      phone: '+1-941-555-0003',
+    },
+  });
+
+  const rivieraBeach = await prisma.location.upsert({
+    where: { name: 'Riviera Beach' },
+    update: {},
+    create: {
+      name: 'Riviera Beach',
+      address: '2468 Beach Rd, Riviera Beach, FL 33404',
+      phone: '+1-561-555-0004',
+    },
+  });
+
+  const statesville = await prisma.location.upsert({
+    where: { name: 'Statesville' },
+    update: {},
+    create: {
+      name: 'Statesville',
+      address: '1357 Center St, Statesville, NC 28677',
+      phone: '+1-704-555-0005',
+    },
+  });
+
+  const florence = await prisma.location.upsert({
+    where: { name: 'Florence' },
+    update: {},
+    create: {
+      name: 'Florence',
+      address: '8642 Industrial Dr, Florence, SC 29501',
+      phone: '+1-843-555-0006',
+    },
+  });
+
+  // Create admin user (no location restriction)
   const adminPassword = await hash('admin123', 12);
   const testPassword = await hash('johndoe123', 12);
 
@@ -34,7 +95,36 @@ async function main() {
     },
   });
 
-  // Create sample employees
+  // Create manager users for different locations
+  const manager1Password = await hash('manager123', 12);
+  const manager1 = await prisma.user.upsert({
+    where: { email: 'manager.psl@company.com' },
+    update: {},
+    create: {
+      email: 'manager.psl@company.com',
+      name: 'Lisa Martinez',
+      password: manager1Password,
+      role: 'MANAGER',
+      phone: '+1-772-555-1000',
+      locationId: portStLucie.id,
+    },
+  });
+
+  const manager2Password = await hash('manager123', 12);
+  const manager2 = await prisma.user.upsert({
+    where: { email: 'manager.ocala@company.com' },
+    update: {},
+    create: {
+      email: 'manager.ocala@company.com',
+      name: 'Robert Chen',
+      password: manager2Password,
+      role: 'MANAGER',
+      phone: '+1-352-555-1001',
+      locationId: ocala.id,
+    },
+  });
+
+  // Create sample employees for different locations
   const employee1Password = await hash('employee123', 12);
   const employee2Password = await hash('employee123', 12);
   const employee3Password = await hash('employee123', 12);
@@ -48,6 +138,7 @@ async function main() {
       password: employee1Password,
       role: 'EMPLOYEE',
       phone: '+1-555-1001',
+      locationId: portStLucie.id,
     },
   });
 
@@ -60,6 +151,7 @@ async function main() {
       password: employee2Password,
       role: 'EMPLOYEE',
       phone: '+1-555-1002',
+      locationId: portStLucie.id,
     },
   });
 
@@ -72,6 +164,7 @@ async function main() {
       password: employee3Password,
       role: 'EMPLOYEE',
       phone: '+1-555-1003',
+      locationId: ocala.id,
     },
   });
 
@@ -132,7 +225,7 @@ async function main() {
   sunday.setDate(today.getDate() - today.getDay()); // Get Sunday of current week
 
   const sampleShifts = [
-    // Monday shifts
+    // Monday shifts - Port Saint Lucie
     {
       date: new Date(sunday.getTime() + 24 * 60 * 60 * 1000), // Monday
       startTime: '09:00',
@@ -140,6 +233,7 @@ async function main() {
       breakMinutes: 30,
       employeeId: employee1.id,
       positionId: tier1Position.id,
+      locationId: portStLucie.id,
       createdById: admin.id,
       status: 'PUBLISHED' as const,
       color: tier1Position.color,
@@ -151,11 +245,12 @@ async function main() {
       breakMinutes: 60,
       employeeId: employee2.id,
       positionId: tier2Position.id,
+      locationId: portStLucie.id,
       createdById: admin.id,
       status: 'PUBLISHED' as const,
       color: tier2Position.color,
     },
-    // Tuesday shifts
+    // Tuesday shifts - Ocala
     {
       date: new Date(sunday.getTime() + 2 * 24 * 60 * 60 * 1000), // Tuesday
       startTime: '08:00',
@@ -163,11 +258,12 @@ async function main() {
       breakMinutes: 30,
       employeeId: employee3.id,
       positionId: tier3Position.id,
+      locationId: ocala.id,
       createdById: admin.id,
       status: 'PUBLISHED' as const,
       color: tier3Position.color,
     },
-    // Wednesday shifts
+    // Wednesday shifts - Port Saint Lucie
     {
       date: new Date(sunday.getTime() + 3 * 24 * 60 * 60 * 1000), // Wednesday
       startTime: '10:00',
@@ -175,6 +271,7 @@ async function main() {
       breakMinutes: 45,
       employeeId: employee1.id,
       positionId: tier2Position.id,
+      locationId: portStLucie.id,
       createdById: admin.id,
       status: 'DRAFT' as const,
       color: tier2Position.color,
@@ -186,6 +283,7 @@ async function main() {
       breakMinutes: 60,
       employeeId: employee2.id,
       positionId: leadPosition.id,
+      locationId: portStLucie.id,
       createdById: admin.id,
       status: 'DRAFT' as const,
       color: leadPosition.color,
@@ -246,12 +344,35 @@ async function main() {
     },
   });
 
-  // Create schedule entry for current week
+  // Create schedule entries for current week (one per location with shifts)
   await prisma.schedule.upsert({
-    where: { weekStart: sunday },
+    where: { 
+      weekStart_locationId: {
+        weekStart: sunday,
+        locationId: portStLucie.id
+      }
+    },
     update: {},
     create: {
       weekStart: sunday,
+      locationId: portStLucie.id,
+      status: 'PUBLISHED',
+      publishedAt: new Date(),
+      publishedBy: admin.id,
+    },
+  });
+
+  await prisma.schedule.upsert({
+    where: { 
+      weekStart_locationId: {
+        weekStart: sunday,
+        locationId: ocala.id
+      }
+    },
+    update: {},
+    create: {
+      weekStart: sunday,
+      locationId: ocala.id,
       status: 'PUBLISHED',
       publishedAt: new Date(),
       publishedBy: admin.id,
@@ -260,7 +381,9 @@ async function main() {
 
   console.log('✅ Database seeded successfully!');
   console.log(`📧 Admin login: admin@shiftscheduler.com / admin123`);
+  console.log(`📧 Manager login: manager.psl@company.com or manager.ocala@company.com / manager123`);
   console.log(`👥 Sample employees created with password: employee123`);
+  console.log(`📍 Locations: Port Saint Lucie, Ocala, Punta Gorda, Riviera Beach, Statesville, Florence`);
 }
 
 main()

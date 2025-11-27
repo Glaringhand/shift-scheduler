@@ -9,27 +9,58 @@ import { calculateShiftHours } from "@/lib/utils";
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
     const { searchParams } = new URL(request.url);
     const weekStart = searchParams.get('weekStart');
     const employeeId = searchParams.get('employeeId');
+    const locationId = searchParams.get('locationId');
 
+    // Check if this is a public request (for public schedule view)
+    const isPublicRequest = !request.headers.get('cookie')?.includes('next-auth');
+    
     let whereConditions: any = {};
 
-    // For employees, only show their own published shifts
-    if (session.user.role === 'EMPLOYEE') {
-      whereConditions.employeeId = session.user.id;
-      whereConditions.status = 'PUBLISHED';
-    }
+    // If not a public request, require session
+    if (!isPublicRequest) {
+      const session = await getServerSession(authOptions);
+      
+      if (!session?.user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
 
-    // Admin can filter by employee
-    if (session.user.role === 'ADMIN' && employeeId) {
-      whereConditions.employeeId = employeeId;
+      // For employees, only show their own published shifts at their location
+      if (session.user.role === 'EMPLOYEE') {
+        whereConditions.employeeId = session.user.id;
+        whereConditions.status = 'PUBLISHED';
+        if (session.user.locationId) {
+          whereConditions.locationId = session.user.locationId;
+        }
+      }
+
+      // Managers can see their location(s)
+      if (session.user.role === 'MANAGER') {
+        if (locationId) {
+          // TODO: Verify manager has access to this location
+          whereConditions.locationId = locationId;
+        } else if (session.user.locationId) {
+          whereConditions.locationId = session.user.locationId;
+        }
+      }
+
+      // Admin can filter by employee or location
+      if (session.user.role === 'ADMIN') {
+        if (employeeId) {
+          whereConditions.employeeId = employeeId;
+        }
+        if (locationId) {
+          whereConditions.locationId = locationId;
+        }
+      }
+    } else {
+      // Public request - only show published shifts
+      whereConditions.status = 'PUBLISHED';
+      if (locationId) {
+        whereConditions.locationId = locationId;
+      }
     }
 
     // Filter by week if specified
@@ -58,11 +89,13 @@ export async function GET(request: NextRequest) {
         status: true,
         templateName: true,
         employeeId: true,
+        locationId: true,
         employee: {
           select: {
             id: true,
             name: true,
             email: true,
+            employeeNumber: true,
             position: {
               select: {
                 id: true,
@@ -79,6 +112,12 @@ export async function GET(request: NextRequest) {
             color: true,
           }
         },
+        location: {
+          select: {
+            id: true,
+            name: true,
+          }
+        },
       },
       orderBy: [
         { date: 'asc' },
@@ -86,7 +125,7 @@ export async function GET(request: NextRequest) {
       ],
     });
 
-    return NextResponse.json({ shifts });
+    return NextResponse.json( shifts );
   } catch (error) {
     console.error("Error fetching shifts:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
@@ -97,7 +136,7 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.role !== 'ADMIN') {
+    if (!session?.user || (session.user.role !== 'ADMIN' && session.user.role !== 'MANAGER')) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -109,16 +148,26 @@ export async function POST(request: NextRequest) {
       breakMinutes = 0,
       employeeId,
       positionId,
+      locationId,
       notes = null,
       color,
       status = 'DRAFT',
       templateName = null
     } = body;
 
-    if (!date || !startTime || !endTime || !employeeId || !positionId) {
+    if (!date || !startTime || !endTime || !employeeId || !positionId || !locationId) {
       return NextResponse.json({
-        error: "Date, start time, end time, employee, and position are required"
+        error: "Date, start time, end time, employee, position, and location are required"
       }, { status: 400 });
+    }
+
+    // For managers, verify they have access to this location
+    if (session.user.role === 'MANAGER') {
+      // TODO: Add verification that manager has access to this location
+      // For now, check if it's their primary location
+      if (session.user.locationId && session.user.locationId !== locationId) {
+        return NextResponse.json({ error: "Unauthorized for this location" }, { status: 403 });
+      }
     }
 
     // Calculate total hours
@@ -132,6 +181,7 @@ export async function POST(request: NextRequest) {
         breakMinutes,
         employeeId,
         positionId,
+        locationId,
         notes,
         color: color || '#3B82F6',
         totalHours,
