@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { getPayPeriodInfo, PAY_PERIOD_LENGTH_DAYS } from "@/lib/utils";
 
 export async function POST(request: NextRequest) {
   try {
@@ -33,16 +34,16 @@ export async function POST(request: NextRequest) {
     const startDate = new Date(weekStart);
 
     if (action === 'publish') {
-      // Update all shifts for this week and location to published
-      const endDate = new Date(startDate);
-      endDate.setDate(endDate.getDate() + 6);
+      // Get the full pay period range (14 days, Sunday to Saturday)
+      const { periodStartDate, periodEndDate } = getPayPeriodInfo(startDate);
 
+      // Update all shifts for this PAY PERIOD and location to published
       await prisma.shift.updateMany({
         where: {
           locationId,
           date: {
-            gte: startDate,
-            lte: endDate,
+            gte: periodStartDate,
+            lte: periodEndDate,
           },
           status: 'DRAFT',
         },
@@ -77,16 +78,16 @@ export async function POST(request: NextRequest) {
       });
 
     } else if (action === 'unpublish') {
-      // Update all shifts for this week and location to draft
-      const endDate = new Date(startDate);
-      endDate.setDate(endDate.getDate() + 6);
+      // Get the full pay period range (14 days, Sunday to Saturday)
+      const { periodStartDate, periodEndDate } = getPayPeriodInfo(startDate);
 
+      // Update all shifts for this PAY PERIOD and location to draft
       await prisma.shift.updateMany({
         where: {
           locationId,
           date: {
-            gte: startDate,
-            lte: endDate,
+            gte: periodStartDate,
+            lte: periodEndDate,
           },
           status: 'PUBLISHED',
         },

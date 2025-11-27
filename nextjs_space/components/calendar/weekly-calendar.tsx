@@ -55,7 +55,15 @@ export function WeeklyCalendar({
   showCoworkers = false
 }: WeeklyCalendarProps) {
   const { data: session } = useSession() || {};
-  const [currentWeek, setCurrentWeek] = useState(new Date());
+  
+  // Initialize with Sunday of current week
+  const [currentWeek, setCurrentWeek] = useState(() => {
+    const today = new Date();
+    const sunday = new Date(today);
+    sunday.setDate(today.getDate() - today.getDay());
+    return sunday;
+  });
+  
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -379,6 +387,17 @@ export function WeeklyCalendar({
     }
 
     try {
+      // Fetch employee data to get their locationId
+      const employeeResponse = await fetch('/api/employees');
+      const employeeData = await employeeResponse.json();
+      const targetEmployee = employeeData.employees?.find((emp: any) => emp.id === targetEmployeeId);
+      
+      if (!targetEmployee || !targetEmployee.locationId) {
+        toast.error('Unable to determine employee location');
+        setDraggedShift(null);
+        return;
+      }
+
       const response = await fetch('/api/shifts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -389,9 +408,11 @@ export function WeeklyCalendar({
           breakMinutes: draggedShift.breakMinutes,
           employeeId: targetEmployeeId,
           positionId: draggedShift.position.id,
+          locationId: targetEmployee.locationId, // Use target employee's location
           notes: draggedShift.notes,
           color: draggedShift.color,
           status: draggedShift.status,
+          templateName: draggedShift.templateName, // Preserve template name
         }),
       });
 
