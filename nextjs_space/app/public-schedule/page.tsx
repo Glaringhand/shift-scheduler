@@ -318,7 +318,7 @@ export default function PublicSchedulePage() {
                                 </div>
                                 <div className="flex items-center gap-1 text-gray-700">
                                   <Clock className="h-3.5 w-3.5 flex-shrink-0" />
-                                  <span className="truncate text-xs font-medium">
+                                  <span className="text-xs font-medium whitespace-nowrap">
                                     {shift.startTime.slice(0, 5)} - {shift.endTime.slice(0, 5)}
                                   </span>
                                 </div>

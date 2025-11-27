@@ -3,20 +3,18 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
 
-// GET /api/locations - List all locations
+// GET /api/locations - List all locations (Public access for public schedule page)
 export async function GET(request: NextRequest) {
   try {
-    const session = await getServerSession(authOptions);
-
-    if (!session?.user) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
     const { searchParams } = new URL(request.url);
     const includeInactive = searchParams.get('includeInactive') === 'true';
 
+    // Public access - only return active locations unless authenticated admin requests inactive ones
+    const session = await getServerSession(authOptions);
+    const isAdmin = session?.user?.role === 'ADMIN';
+    
     const locations = await prisma.location.findMany({
-      where: includeInactive ? {} : { isActive: true },
+      where: (includeInactive && isAdmin) ? {} : { isActive: true },
       orderBy: { name: 'asc' },
       include: {
         _count: {

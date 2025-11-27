@@ -16,19 +16,13 @@ export async function GET(request: NextRequest) {
     const employeeId = searchParams.get('employeeId');
     const locationId = searchParams.get('locationId');
 
-    // Check if this is a public request (for public schedule view)
-    const isPublicRequest = !request.headers.get('cookie')?.includes('next-auth');
+    // Try to get session - if no valid session, treat as public request
+    const session = await getServerSession(authOptions);
     
     let whereConditions: any = {};
 
-    // If not a public request, require session
-    if (!isPublicRequest) {
-      const session = await getServerSession(authOptions);
-      
-      if (!session?.user) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
-
+    // If there's a valid authenticated session, apply role-based filtering
+    if (session?.user) {
       // For employees, only show their own published shifts at their location
       if (session.user.role === 'EMPLOYEE') {
         whereConditions.employeeId = session.user.id;
@@ -58,7 +52,7 @@ export async function GET(request: NextRequest) {
         }
       }
     } else {
-      // Public request - only show published shifts
+      // No valid session - public request, only show published shifts
       whereConditions.status = 'PUBLISHED';
       if (locationId) {
         whereConditions.locationId = locationId;
