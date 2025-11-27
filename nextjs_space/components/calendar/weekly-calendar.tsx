@@ -89,7 +89,13 @@ export function WeeklyCalendar({
     if (viewRange === 'week') {
       return getWeekDates(currentWeek);
     } else if (viewRange === 'payPeriod') {
-      return getPayPeriodDates(currentWeek);
+      // Always get the pay period that includes currentWeek
+      const dates = getPayPeriodDates(currentWeek);
+      // Verify the first date is a Sunday (pay period always starts on Sunday)
+      if (dates.length > 0 && dates[0].getDay() !== 0) {
+        console.error('Pay period does not start on Sunday!', dates[0]);
+      }
+      return dates;
     } else if (viewRange === 'month') {
       const weeks = getMonthWeeks(currentWeek);
       return weeks.flat(); // Flatten all weeks into single array
@@ -166,11 +172,25 @@ export function WeeklyCalendar({
   };
 
   const fetchScheduleStatus = async () => {
-    if (!isAdmin || !selectedLocationId || selectedLocationId === 'all') return;
+    // For admins, require a specific location selection
+    if (isAdmin && (!selectedLocationId || selectedLocationId === 'all')) return;
+    
+    // For employees, use their location from session
+    const locationToCheck = isAdmin ? selectedLocationId : session?.user?.locationId;
+    if (!locationToCheck) return;
 
     try {
-      const sunday = weekDates[0];
-      const response = await fetch(`/api/schedules?weekStart=${sunday.toISOString().split('T')[0]}&locationId=${selectedLocationId}`);
+      // When in pay period view, check the pay period start date
+      // Otherwise use the Sunday of the current week
+      let checkDate: Date;
+      if (viewRange === 'payPeriod') {
+        const dates = getPayPeriodDates(currentWeek);
+        checkDate = dates[0]; // Pay period start (always Sunday)
+      } else {
+        checkDate = weekDates[0]; // Week start (always Sunday)
+      }
+      
+      const response = await fetch(`/api/schedules?weekStart=${checkDate.toISOString().split('T')[0]}&locationId=${locationToCheck}`);
       const data = await response.json();
 
       if (response.ok) {
@@ -231,7 +251,7 @@ export function WeeklyCalendar({
       setEmployees([]);
       setTimeOffRequests([]);
     }
-  }, [currentWeek, selectedEmployeeId, selectedLocationId, session, refreshTrigger, showCoworkers]);
+  }, [currentWeek, selectedEmployeeId, selectedLocationId, session, refreshTrigger, showCoworkers, viewRange]);
 
   const navigateWeek = (direction: 'prev' | 'next') => {
     const newWeek = new Date(currentWeek);

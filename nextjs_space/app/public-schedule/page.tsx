@@ -165,25 +165,25 @@ export default function PublicSchedulePage() {
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
       {/* Header */}
       <div className="bg-white/80 backdrop-blur-sm border-b border-gray-200 sticky top-0 z-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        <div className="max-w-[100rem] mx-auto px-6 sm:px-8 lg:px-10 py-8">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">Published Schedules</h1>
-              <p className="text-sm text-gray-600 mt-1">View current work schedules by location</p>
+              <h1 className="text-4xl font-bold text-gray-900">Published Schedules</h1>
+              <p className="text-base text-gray-600 mt-2">View current work schedules by location</p>
             </div>
-            <Calendar className="h-8 w-8 text-primary" />
+            <Calendar className="h-10 w-10 text-primary" />
           </div>
         </div>
       </div>
 
-      {/* Main Content */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {/* Main Content - 30% Larger */}
+      <div className="max-w-[100rem] mx-auto px-6 sm:px-8 lg:px-10 py-10">
         {/* Location Selector */}
-        <Card className="p-6 mb-6 neu-card">
-          <div className="flex items-center gap-4 flex-wrap">
-            <MapPin className="h-5 w-5 text-primary" />
-            <div className="flex-1 min-w-[250px]">
-              <label className="text-sm font-medium text-gray-700 block mb-2">
+        <Card className="p-8 mb-8 neu-card">
+          <div className="flex items-center gap-6 flex-wrap">
+            <MapPin className="h-7 w-7 text-primary" />
+            <div className="flex-1 min-w-[320px]">
+              <label className="text-base font-medium text-gray-700 block mb-3">
                 Select Location
               </label>
               <Select 
@@ -198,15 +198,15 @@ export default function PublicSchedulePage() {
                   }
                 }}
               >
-                <SelectTrigger className="w-full sm:w-96">
+                <SelectTrigger className="w-full sm:w-[28rem] h-12 text-base">
                   <SelectValue placeholder="Choose a location to view schedule" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">
+                  <SelectItem value="all" className="text-base py-3">
                     <span className="font-semibold text-primary">All Locations</span>
                   </SelectItem>
                   {locations.map((location) => (
-                    <SelectItem key={location.id} value={location.id}>
+                    <SelectItem key={location.id} value={location.id} className="text-base py-3">
                       {location.name}
                     </SelectItem>
                   ))}
@@ -224,26 +224,26 @@ export default function PublicSchedulePage() {
                 <Button
                   onClick={handlePreviousPeriod}
                   variant="outline"
-                  size="sm"
-                  className="gap-2"
+                  size="default"
+                  className="gap-2 h-12 px-6 text-base"
                 >
-                  <ChevronLeft className="h-4 w-4" />
+                  <ChevronLeft className="h-5 w-5" />
                   Previous Period
                 </Button>
                 <div className="text-center">
-                  <p className="text-lg font-semibold text-gray-900">
+                  <p className="text-xl font-semibold text-gray-900">
                     {formatDate(payPeriodDates[0])} - {formatDate(payPeriodDates[13])}
                   </p>
-                  <p className="text-sm text-gray-600">Bi-Weekly Pay Period</p>
+                  <p className="text-base text-gray-600 mt-1">Bi-Weekly Pay Period</p>
                 </div>
                 <Button
                   onClick={handleNextPeriod}
                   variant="outline"
-                  size="sm"
-                  className="gap-2"
+                  size="default"
+                  className="gap-2 h-12 px-6 text-base"
                 >
                   Next Period
-                  <ChevronRight className="h-4 w-4" />
+                  <ChevronRight className="h-5 w-5" />
                 </Button>
               </div>
             </Card>
@@ -269,18 +269,18 @@ export default function PublicSchedulePage() {
                 </div>
               </Card>
             ) : (
-              <Card className="p-4 neu-card">
+              <Card className="p-6 neu-card">
                 <div className="w-full overflow-x-auto lg:overflow-x-visible">
                   {/* Table Header */}
-                  <div className="grid gap-0.5 mb-3" style={{ gridTemplateColumns: '140px repeat(14, minmax(60px, 1fr))' }}>
-                    <div className="font-semibold text-gray-700 p-2 sticky left-0 bg-white z-10">
-                      <User className="h-4 w-4 inline mr-1" />
-                      Employee
+                  <div className="grid gap-1 mb-4" style={{ gridTemplateColumns: '182px repeat(14, minmax(78px, 1fr))' }}>
+                    <div className="font-semibold text-gray-700 p-3 sticky left-0 bg-white z-10">
+                      <User className="h-5 w-5 inline mr-2" />
+                      <span className="text-sm">Employee</span>
                     </div>
                     {payPeriodDates.map((date, index) => (
-                      <div key={index} className="font-semibold text-gray-700 p-1 text-center text-[10px]">
+                      <div key={index} className="font-semibold text-gray-700 p-2 text-center text-xs">
                         <div>{daysOfWeek[date.getDay()]}</div>
-                        <div className="text-[9px] text-gray-500 font-normal">
+                        <div className="text-[11px] text-gray-500 font-normal mt-0.5">
                           {date.getMonth() + 1}/{date.getDate()}
                         </div>
                       </div>
@@ -291,34 +291,34 @@ export default function PublicSchedulePage() {
                   {employees.map((employee) => (
                     <div
                       key={employee.id}
-                      className="grid gap-0.5 mb-2 border-b border-gray-200 last:border-0 pb-2"
-                      style={{ gridTemplateColumns: '140px repeat(14, minmax(60px, 1fr))' }}
+                      className="grid gap-1 mb-3 border-b border-gray-200 last:border-0 pb-3"
+                      style={{ gridTemplateColumns: '182px repeat(14, minmax(78px, 1fr))' }}
                     >
-                      <div className="p-2 sticky left-0 bg-white z-10">
-                        <div className="font-medium text-gray-900 text-xs">{employee.name}</div>
+                      <div className="p-3 sticky left-0 bg-white z-10">
+                        <div className="font-medium text-gray-900 text-sm">{employee.name}</div>
                         {employee.employeeNumber && (
-                          <div className="text-[10px] text-gray-500">#{employee.employeeNumber}</div>
+                          <div className="text-xs text-gray-500 mt-0.5">#{employee.employeeNumber}</div>
                         )}
                       </div>
                       {payPeriodDates.map((date, dayIndex) => {
                         const dayShifts = getShiftsForEmployeeAndDay(employee.name, date);
                         return (
-                          <div key={dayIndex} className="p-0.5 min-h-[40px]">
+                          <div key={dayIndex} className="p-1 min-h-[52px]">
                             {dayShifts.map((shift) => (
                               <div
                                 key={shift.id}
-                                className="mb-0.5 p-1 rounded text-[9px]"
+                                className="mb-1 p-1.5 rounded text-[11px]"
                                 style={{
                                   backgroundColor: shift.color + '20',
-                                  borderLeft: `2px solid ${shift.color}`,
+                                  borderLeft: `3px solid ${shift.color}`,
                                 }}
                               >
                                 <div className="font-semibold truncate" style={{ color: shift.color }}>
                                   {shift.position.name}
                                 </div>
-                                <div className="flex items-center gap-0.5 mt-0.5 text-gray-700">
-                                  <Clock className="h-2 w-2 flex-shrink-0" />
-                                  <span className="truncate text-[8px]">
+                                <div className="flex items-center gap-1 mt-1 text-gray-700">
+                                  <Clock className="h-3 w-3 flex-shrink-0" />
+                                  <span className="truncate text-[10px]">
                                     {shift.startTime.slice(0, 5)}
                                   </span>
                                 </div>
@@ -334,7 +334,7 @@ export default function PublicSchedulePage() {
             )}
 
             {shifts.length > 0 && (
-              <div className="mt-4 text-center text-sm text-gray-600">
+              <div className="mt-6 text-center text-base text-gray-600">
                 Showing {shifts.length} published shift(s) for {viewAllLocations ? 'all locations' : 'selected location'}
               </div>
             )}
