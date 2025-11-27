@@ -115,7 +115,7 @@ export default function PublicSchedulePage() {
                   }
                 ])
               ).values()
-            );
+            ) as { id: string; name: string; employeeNumber?: string }[];
             setEmployees(uniqueEmployees);
           }
         } else {

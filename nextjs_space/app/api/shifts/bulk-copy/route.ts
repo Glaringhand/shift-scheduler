@@ -83,6 +83,7 @@ export async function POST(request: NextRequest) {
         status: shift.status,
         employeeId: shift.employeeId,
         positionId: shift.positionId,
+        locationId: shift.locationId,
         templateName: shift.templateName,
         createdById: session.user.id,
       };
