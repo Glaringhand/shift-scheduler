@@ -16,6 +16,7 @@ interface Shift {
   notes: string | null;
   status: 'DRAFT' | 'PUBLISHED';
   templateName: string | null;
+  locationId?: string;
   employee: {
     id: string;
     name: string | null;
@@ -25,6 +26,10 @@ interface Shift {
     id: string;
     name: string;
     color: string;
+  };
+  location?: {
+    id: string;
+    name: string;
   };
 }
 
@@ -62,6 +67,7 @@ interface ShiftModalProps {
   shift?: Shift;
   defaultDate?: Date;
   defaultEmployeeId?: string;
+  defaultLocationId?: string;
   onSuccess?: () => void;
 }
 
@@ -88,7 +94,7 @@ const colorOptions = [
   '#7C3AED', // Deep Purple
 ];
 
-export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmployeeId, onSuccess }: ShiftModalProps) {
+export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmployeeId, defaultLocationId, onSuccess }: ShiftModalProps) {
   const [formData, setFormData] = useState({
     date: '',
     startTime: '',
@@ -96,6 +102,7 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
     breakMinutes: 0,
     employeeId: '',
     positionId: '',
+    locationId: '',
     notes: '',
     color: '#3B82F6',
     status: 'DRAFT' as 'DRAFT' | 'PUBLISHED',
@@ -121,6 +128,7 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
           breakMinutes: shift.breakMinutes,
           employeeId: shift.employee.id,
           positionId: shift.position.id,
+          locationId: shift.locationId || '',
           notes: shift.notes || '',
           color: shift.color,
           status: shift.status,
@@ -135,6 +143,7 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
           breakMinutes: 30,
           employeeId: defaultEmployeeId || '',
           positionId: '',
+          locationId: defaultLocationId || '',
           notes: '',
           color: '#3B82F6',
           status: 'DRAFT',
@@ -143,7 +152,7 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
       }
       fetchData();
     }
-  }, [isOpen, shift, defaultDate, defaultEmployeeId]);
+  }, [isOpen, shift, defaultDate, defaultEmployeeId, defaultLocationId]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -243,6 +252,11 @@ export function ShiftModal({ isOpen, onClose, shift, defaultDate, defaultEmploye
     if (!formData.positionId) {
       const selectedEmployee = employees.find(emp => emp.id === formData.employeeId);
       toast.error(`Cannot create shift: ${selectedEmployee?.name || 'This employee'} does not have a position assigned. Please assign a position in the employee settings first.`);
+      return;
+    }
+
+    if (!formData.locationId) {
+      toast.error('Location is required. Please select a location first.');
       return;
     }
 

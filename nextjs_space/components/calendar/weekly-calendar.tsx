@@ -40,6 +40,7 @@ interface WeeklyCalendarProps {
   onShiftEdit?: (shift: Shift) => void;
   onShiftDelete?: (shiftId: string) => void;
   selectedEmployeeId?: string | null;
+  selectedLocationId?: string | null;
   refreshTrigger?: number;
 }
 
@@ -48,6 +49,7 @@ export function WeeklyCalendar({
   onShiftEdit,
   onShiftDelete,
   selectedEmployeeId,
+  selectedLocationId,
   refreshTrigger
 }: WeeklyCalendarProps) {
   const { data: session } = useSession() || {};
@@ -88,6 +90,8 @@ export function WeeklyCalendar({
   const weekDates = getWeekDates(currentWeek); // Keep for navigation reference
 
   const fetchShifts = async () => {
+    if (!selectedLocationId) return;
+    
     try {
       // Fetch shifts for the entire date range
       const startDate = datesToShow[0];
@@ -96,6 +100,7 @@ export function WeeklyCalendar({
       const params = new URLSearchParams({
         startDate: startDate.toISOString().split('T')[0],
         endDate: endDate.toISOString().split('T')[0],
+        locationId: selectedLocationId,
       });
 
       if (selectedEmployeeId) {
@@ -106,7 +111,7 @@ export function WeeklyCalendar({
       const data = await response.json();
 
       if (response.ok) {
-        setShifts(data.shifts || []);
+        setShifts(Array.isArray(data) ? data : (data.shifts || []));
       } else {
         console.error('Error fetching shifts:', data.error);
       }
@@ -116,14 +121,17 @@ export function WeeklyCalendar({
   };
 
   const fetchEmployees = async () => {
-    if (!isAdmin) return;
+    if (!isAdmin || !selectedLocationId) return;
 
     try {
       const response = await fetch('/api/employees');
       const data = await response.json();
 
       if (response.ok) {
-        setEmployees(data.employees || []);
+        const allEmployees = data.employees || [];
+        // Filter employees by selected location
+        const locationEmployees = allEmployees.filter((emp: any) => emp.locationId === selectedLocationId);
+        setEmployees(locationEmployees);
       }
     } catch (error) {
       console.error('Error fetching employees:', error);
@@ -131,11 +139,11 @@ export function WeeklyCalendar({
   };
 
   const fetchScheduleStatus = async () => {
-    if (!isAdmin) return;
+    if (!isAdmin || !selectedLocationId) return;
 
     try {
       const sunday = weekDates[0];
-      const response = await fetch(`/api/schedules?weekStart=${sunday.toISOString().split('T')[0]}`);
+      const response = await fetch(`/api/schedules?weekStart=${sunday.toISOString().split('T')[0]}&locationId=${selectedLocationId}`);
       const data = await response.json();
 
       if (response.ok) {
@@ -157,8 +165,14 @@ export function WeeklyCalendar({
       setLoading(false);
     };
 
-    loadData();
-  }, [currentWeek, selectedEmployeeId, session, refreshTrigger]);
+    if (selectedLocationId) {
+      loadData();
+    } else {
+      setLoading(false);
+      setShifts([]);
+      setEmployees([]);
+    }
+  }, [currentWeek, selectedEmployeeId, selectedLocationId, session, refreshTrigger]);
 
   const navigateWeek = (direction: 'prev' | 'next') => {
     const newWeek = new Date(currentWeek);
@@ -167,6 +181,11 @@ export function WeeklyCalendar({
   };
 
   const publishSchedule = async (action: 'publish' | 'unpublish') => {
+    if (!selectedLocationId) {
+      toast.error('Please select a location first');
+      return;
+    }
+    
     try {
       const sunday = weekDates[0];
       const response = await fetch('/api/schedules', {
@@ -174,6 +193,7 @@ export function WeeklyCalendar({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           weekStart: sunday.toISOString().split('T')[0],
+          locationId: selectedLocationId,
           action,
         }),
       });

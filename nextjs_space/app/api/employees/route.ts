@@ -30,11 +30,18 @@ export async function GET() {
         contactInfo: true,
         notes: true,
         positionId: true,
+        locationId: true,
         position: {
           select: {
             id: true,
             name: true,
             color: true,
+          },
+        },
+        location: {
+          select: {
+            id: true,
+            name: true,
           },
         },
         assignedShifts: {
@@ -103,6 +110,7 @@ export async function POST(request: NextRequest) {
     const email = formData.get('email') as string;
     const phone = formData.get('phone') as string | null;
     const positionId = formData.get('positionId') as string;
+    const locationId = formData.get('locationId') as string;
     const employeeNumber = formData.get('employeeNumber') as string | null;
     const hireDate = formData.get('hireDate') as string | null;
     const contactInfo = formData.get('contactInfo') as string | null;
@@ -115,6 +123,10 @@ export async function POST(request: NextRequest) {
 
     if (!positionId) {
       return NextResponse.json({ error: "Position is required" }, { status: 400 });
+    }
+
+    if (!locationId) {
+      return NextResponse.json({ error: "Location is required" }, { status: 400 });
     }
 
     // Check if user already exists
@@ -148,6 +160,7 @@ export async function POST(request: NextRequest) {
         name,
         phone: phone || null,
         positionId,
+        locationId,
         employeeNumber: finalEmployeeNumber,
         hireDate: hireDate ? new Date(hireDate) : null,
         contactInfo: contactInfo || null,
@@ -169,11 +182,18 @@ export async function POST(request: NextRequest) {
         contactInfo: true,
         notes: true,
         positionId: true,
+        locationId: true,
         position: {
           select: {
             id: true,
             name: true,
             color: true,
+          },
+        },
+        location: {
+          select: {
+            id: true,
+            name: true,
           },
         },
         isActive: true,

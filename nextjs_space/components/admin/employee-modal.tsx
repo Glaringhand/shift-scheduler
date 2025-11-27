@@ -18,10 +18,15 @@ interface Employee {
   contactInfo: string | null;
   notes: string | null;
   positionId: string | null;
+  locationId?: string | null;
   position?: {
     id: string;
     name: string;
     color: string;
+  };
+  location?: {
+    id: string;
+    name: string;
   };
 }
 
@@ -31,14 +36,22 @@ interface Position {
   color: string;
 }
 
+interface Location {
+  id: string;
+  name: string;
+  address?: string;
+  phone?: string;
+}
+
 interface EmployeeModalProps {
   isOpen: boolean;
   onClose: () => void;
   employee?: Employee;
+  defaultLocationId?: string;
   onSuccess?: () => void;
 }
 
-export function EmployeeModal({ isOpen, onClose, employee, onSuccess }: EmployeeModalProps) {
+export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, onSuccess }: EmployeeModalProps) {
   const [formData, setFormData] = useState({
     name: employee?.name || '',
     email: employee?.email || '',
@@ -48,6 +61,7 @@ export function EmployeeModal({ isOpen, onClose, employee, onSuccess }: Employee
     contactInfo: employee?.contactInfo || '',
     notes: employee?.notes || '',
     positionId: employee?.positionId || '',
+    locationId: employee?.locationId || '',
     sendInvite: !employee,
   });
   
@@ -56,14 +70,16 @@ export function EmployeeModal({ isOpen, onClose, employee, onSuccess }: Employee
   const [currentPhotoUrl, setCurrentPhotoUrl] = useState<string | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
   const [positions, setPositions] = useState<Position[]>([]);
+  const [locations, setLocations] = useState<Location[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sendingResetLink, setSendingResetLink] = useState(false);
 
-  // Fetch positions and load photo when modal opens
+  // Fetch positions, locations and load photo when modal opens
   useEffect(() => {
     if (isOpen) {
       fetchPositions();
+      fetchLocations();
       if (employee?.profilePhoto) {
         loadProfilePhoto(employee.profilePhoto);
       }
@@ -82,6 +98,7 @@ export function EmployeeModal({ isOpen, onClose, employee, onSuccess }: Employee
         contactInfo: employee.contactInfo || '',
         notes: employee.notes || '',
         positionId: employee.positionId || '',
+        locationId: employee.locationId || '',
         sendInvite: false,
       });
       setProfilePhoto(null);
@@ -98,6 +115,7 @@ export function EmployeeModal({ isOpen, onClose, employee, onSuccess }: Employee
         contactInfo: '',
         notes: '',
         positionId: '',
+        locationId: defaultLocationId || '',
         sendInvite: true,
       });
       setProfilePhoto(null);
@@ -158,6 +176,19 @@ export function EmployeeModal({ isOpen, onClose, employee, onSuccess }: Employee
     }
   };
 
+  const fetchLocations = async () => {
+    try {
+      const response = await fetch('/api/locations');
+      const data = await response.json();
+      
+      if (response.ok) {
+        setLocations(data || []);
+      }
+    } catch (error) {
+      console.error('Error fetching locations:', error);
+    }
+  };
+
   const handleSendPasswordReset = async () => {
     if (!employee) return;
     
@@ -204,6 +235,11 @@ export function EmployeeModal({ isOpen, onClose, employee, onSuccess }: Employee
       return;
     }
 
+    if (!formData.locationId) {
+      toast.error('Location is required');
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -216,6 +252,7 @@ export function EmployeeModal({ isOpen, onClose, employee, onSuccess }: Employee
       formDataToSend.append('email', formData.email);
       formDataToSend.append('phone', formData.phone);
       formDataToSend.append('positionId', formData.positionId);
+      formDataToSend.append('locationId', formData.locationId);
       formDataToSend.append('employeeNumber', formData.employeeNumber);
       formDataToSend.append('hireDate', formData.hireDate);
       formDataToSend.append('contactInfo', formData.contactInfo);
@@ -411,10 +448,38 @@ export function EmployeeModal({ isOpen, onClose, employee, onSuccess }: Employee
             </div>
           </div>
 
-          {/* Position */}
+          {/* Location */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
               <MapPin className="w-4 h-4 inline mr-1" />
+              Location *
+            </label>
+            {loading ? (
+              <div className="text-sm text-gray-500">Loading locations...</div>
+            ) : (
+              <select
+                value={formData.locationId}
+                onChange={(e) => setFormData({ ...formData, locationId: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                required
+              >
+                <option value="">Select a location...</option>
+                {locations?.map((location) => (
+                  <option key={location?.id} value={location?.id}>
+                    {location?.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <p className="text-xs text-gray-500 mt-1">
+              Primary work location for this employee
+            </p>
+          </div>
+
+          {/* Position */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              <User className="w-4 h-4 inline mr-1" />
               Default Position *
             </label>
             {loading ? (

@@ -21,7 +21,9 @@ import {
   FileText,
   Edit,
   UserCircle,
+  MapPin,
 } from 'lucide-react';
+import { useSession } from 'next-auth/react';
 
 interface Shift {
   id: string;
@@ -58,14 +60,28 @@ interface Employee {
   notes: string | null;
   isActive?: boolean;
   positionId: string | null;
+  locationId?: string | null;
   position?: {
     id: string;
     name: string;
     color: string;
   };
+  location?: {
+    id: string;
+    name: string;
+  };
+}
+
+interface Location {
+  id: string;
+  name: string;
+  address?: string;
+  phone?: string;
+  isActive: boolean;
 }
 
 export function AdminDashboard() {
+  const { data: session } = useSession();
   const [activeTab, setActiveTab] = useState('schedule');
   const [shiftModal, setShiftModal] = useState<{
     isOpen: boolean;
@@ -78,12 +94,44 @@ export function AdminDashboard() {
     employee?: Employee;
   }>({ isOpen: false });
   const [selectedEmployeeFilter, setSelectedEmployeeFilter] = useState<string | null>(null);
+  const [selectedLocation, setSelectedLocation] = useState<string | null>(null);
+  const [locations, setLocations] = useState<Location[]>([]);
+  const [loadingLocations, setLoadingLocations] = useState(true);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [loadingEmployees, setLoadingEmployees] = useState(false);
 
   const handleRefresh = () => {
     setRefreshTrigger(prev => prev + 1);
+  };
+
+  const fetchLocations = async () => {
+    setLoadingLocations(true);
+    try {
+      const response = await fetch('/api/locations');
+      if (response.ok) {
+        const data = await response.json();
+        setLocations(data);
+        
+        // Set initial location based on user role
+        if (data.length > 0) {
+          if (session?.user?.role === 'MANAGER' && session?.user?.locationId) {
+            // Managers default to their assigned location
+            setSelectedLocation(session.user.locationId);
+          } else if (session?.user?.role === 'ADMIN') {
+            // Admins default to the first location
+            setSelectedLocation(data[0].id);
+          }
+        }
+      } else {
+        toast.error('Failed to load locations');
+      }
+    } catch (error) {
+      console.error('Error loading locations:', error);
+      toast.error('Error loading locations');
+    } finally {
+      setLoadingLocations(false);
+    }
   };
 
   const fetchEmployees = async () => {
@@ -93,7 +141,14 @@ export function AdminDashboard() {
       if (response.ok) {
         const data = await response.json();
         // API returns { employees: [...] }, so extract the array
-        setEmployees(Array.isArray(data) ? data : (data.employees || []));
+        const allEmployees = Array.isArray(data) ? data : (data.employees || []);
+        
+        // Filter employees by selected location if not admin
+        if (selectedLocation && session?.user?.role !== 'ADMIN') {
+          setEmployees(allEmployees.filter((emp: Employee) => emp.locationId === selectedLocation));
+        } else {
+          setEmployees(allEmployees);
+        }
       } else {
         toast.error('Failed to load employees');
         setEmployees([]);
@@ -107,11 +162,16 @@ export function AdminDashboard() {
     }
   };
 
+  // Load locations on mount
   useEffect(() => {
-    if (activeTab === 'employees') {
+    fetchLocations();
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === 'employees' && selectedLocation) {
       fetchEmployees();
     }
-  }, [activeTab, refreshTrigger]);
+  }, [activeTab, refreshTrigger, selectedLocation]);
 
   const handleShiftCreate = (date: Date, employeeId?: string) => {
     setShiftModal({
@@ -202,41 +262,90 @@ export function AdminDashboard() {
           <div className="p-6">
             {activeTab === 'schedule' && (
               <div className="space-y-6">
-                {/* Schedule Actions */}
-                <div className="flex items-center justify-between flex-wrap gap-4">
-                  <div className="flex items-center gap-4">
-                    <h2 className="text-lg font-semibold text-foreground">
-                      Weekly Schedule
-                    </h2>
-                    <div className="flex items-center gap-2">
-                      <Filter className="w-4 h-4 text-muted-foreground" />
-                      <select
-                        value={selectedEmployeeFilter || ''}
-                        onChange={(e) => setSelectedEmployeeFilter(e.target.value || null)}
-                        className="neu-input text-sm px-3 py-2"
-                      >
-                        <option value="">All Employees</option>
-                        {/* Employee options will be populated from API */}
-                      </select>
-                    </div>
+                {/* Location Selector */}
+                {loadingLocations ? (
+                  <div className="text-center py-4">
+                    <div className="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
+                    <p className="mt-2 text-sm text-muted-foreground">Loading locations...</p>
                   </div>
-                  
-                  <button
-                    onClick={() => setShiftModal({ isOpen: true })}
-                    className="neu-button text-primary px-4 py-2 flex items-center gap-2"
-                  >
-                    <Plus className="w-4 h-4" />
-                    Add Shift
-                  </button>
-                </div>
+                ) : (
+                  <>
+                    <div className="neu-flat p-4 rounded-xl">
+                      <div className="flex items-center gap-4 flex-wrap">
+                        <div className="flex items-center gap-2">
+                          <MapPin className="w-5 h-5 text-primary" />
+                          <label className="text-sm font-medium text-foreground">
+                            Location:
+                          </label>
+                        </div>
+                        <select
+                          value={selectedLocation || ''}
+                          onChange={(e) => setSelectedLocation(e.target.value || null)}
+                          className="neu-input px-4 py-2 flex-1 min-w-[200px]"
+                          disabled={session?.user?.role === 'MANAGER'}
+                        >
+                          <option value="">Select a location</option>
+                          {locations.map((location) => (
+                            <option key={location.id} value={location.id}>
+                              {location.name}
+                            </option>
+                          ))}
+                        </select>
+                        {session?.user?.role === 'MANAGER' && (
+                          <p className="text-xs text-muted-foreground">
+                            Managers can only manage their assigned location
+                          </p>
+                        )}
+                      </div>
+                    </div>
 
-                <WeeklyCalendar
-                  onShiftCreate={handleShiftCreate}
-                  onShiftEdit={handleShiftEdit}
-                  onShiftDelete={handleShiftDelete}
-                  selectedEmployeeId={selectedEmployeeFilter}
-                  refreshTrigger={refreshTrigger}
-                />
+                    {selectedLocation ? (
+                      <>
+                        {/* Schedule Actions */}
+                        <div className="flex items-center justify-between flex-wrap gap-4">
+                          <div className="flex items-center gap-4">
+                            <h2 className="text-lg font-semibold text-foreground">
+                              Weekly Schedule
+                            </h2>
+                            <div className="flex items-center gap-2">
+                              <Filter className="w-4 h-4 text-muted-foreground" />
+                              <select
+                                value={selectedEmployeeFilter || ''}
+                                onChange={(e) => setSelectedEmployeeFilter(e.target.value || null)}
+                                className="neu-input text-sm px-3 py-2"
+                              >
+                                <option value="">All Employees</option>
+                                {/* Employee options will be populated from API */}
+                              </select>
+                            </div>
+                          </div>
+                          
+                          <button
+                            onClick={() => setShiftModal({ isOpen: true })}
+                            className="neu-button text-primary px-4 py-2 flex items-center gap-2"
+                          >
+                            <Plus className="w-4 h-4" />
+                            Add Shift
+                          </button>
+                        </div>
+
+                        <WeeklyCalendar
+                          onShiftCreate={handleShiftCreate}
+                          onShiftEdit={handleShiftEdit}
+                          onShiftDelete={handleShiftDelete}
+                          selectedEmployeeId={selectedEmployeeFilter}
+                          selectedLocationId={selectedLocation}
+                          refreshTrigger={refreshTrigger}
+                        />
+                      </>
+                    ) : (
+                      <div className="text-center py-12 text-muted-foreground neu-flat p-8 rounded-xl">
+                        <MapPin className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                        <p>Please select a location to view and manage the schedule.</p>
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             )}
 
@@ -246,6 +355,38 @@ export function AdminDashboard() {
 
             {activeTab === 'employees' && (
               <div className="space-y-6">
+                {/* Location Selector for Employee Tab */}
+                {loadingLocations ? (
+                  <div className="text-center py-4">
+                    <div className="inline-block animate-spin rounded-full h-6 w-6 border-b-2 border-primary"></div>
+                    <p className="mt-2 text-sm text-muted-foreground">Loading locations...</p>
+                  </div>
+                ) : (
+                  <div className="neu-flat p-4 rounded-xl">
+                    <div className="flex items-center gap-4 flex-wrap">
+                      <div className="flex items-center gap-2">
+                        <MapPin className="w-5 h-5 text-primary" />
+                        <label className="text-sm font-medium text-foreground">
+                          Filter by Location:
+                        </label>
+                      </div>
+                      <select
+                        value={selectedLocation || ''}
+                        onChange={(e) => setSelectedLocation(e.target.value || null)}
+                        className="neu-input px-4 py-2 flex-1 min-w-[200px]"
+                        disabled={session?.user?.role === 'MANAGER'}
+                      >
+                        <option value="">All Locations</option>
+                        {locations.map((location) => (
+                          <option key={location.id} value={location.id}>
+                            {location.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex items-center justify-between">
                   <h2 className="text-lg font-semibold text-foreground">
                     Employee Management
@@ -302,6 +443,7 @@ export function AdminDashboard() {
         shift={shiftModal.shift}
         defaultDate={shiftModal.date}
         defaultEmployeeId={shiftModal.employeeId}
+        defaultLocationId={selectedLocation || undefined}
         onSuccess={handleRefresh}
       />
 
@@ -309,6 +451,7 @@ export function AdminDashboard() {
         isOpen={employeeModal.isOpen}
         onClose={handleEmployeeModalClose}
         employee={employeeModal.employee}
+        defaultLocationId={selectedLocation || undefined}
       />
     </div>
   );
@@ -371,12 +514,19 @@ function EmployeeCard({
             </button>
           </div>
 
-          {/* Employee Number & Position */}
+          {/* Employee Number, Location & Position */}
           <div className="mt-3 space-y-2">
             {employee.employeeNumber && (
               <div className="flex items-center gap-2 text-xs">
                 <span className="text-muted-foreground">ID:</span>
                 <span className="font-medium">{employee.employeeNumber}</span>
+              </div>
+            )}
+            
+            {employee.location && (
+              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                <MapPin className="w-3 h-3" />
+                <span>{employee.location.name}</span>
               </div>
             )}
             
