@@ -1067,6 +1067,7 @@ export function WeeklyCalendar({
                             shift?.status === 'PUBLISHED' ? 'bg-green-400' : 'bg-yellow-400'
                           }`}></div>
                         </div>
+                      ))}
                       
                       {/* Time Off Requests (Admin/Manager Only) */}
                       {isAdmin && getTimeOffForDateAndEmployee(date, employee?.id || '')?.map((request) => (
@@ -1075,7 +1076,10 @@ export function WeeklyCalendar({
                           className="mb-2 px-4 py-3 bg-orange-100 border-2 border-orange-300 rounded-lg cursor-pointer hover:bg-orange-200 transition-colors"
                           onClick={(e) => {
                             e.stopPropagation();
-                            toast.info(`Time-Off Request: ${request.reason}\nFrom: ${new Date(request.startDate).toLocaleDateString()} To: ${new Date(request.endDate).toLocaleDateString()}`);
+                            toast(`Time-Off Request: ${request.reason}\nFrom: ${new Date(request.startDate).toLocaleDateString()} To: ${new Date(request.endDate).toLocaleDateString()}`, {
+                              icon: '📅',
+                              duration: 4000
+                            });
                           }}
                         >
                           <div className="flex items-center gap-2">
@@ -1091,7 +1095,6 @@ export function WeeklyCalendar({
                             Pending Approval
                           </div>
                         </div>
-                      ))}
                       ))}
                     </div>
                   ))}
