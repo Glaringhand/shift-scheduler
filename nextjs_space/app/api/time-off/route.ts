@@ -17,18 +17,50 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const status = searchParams.get('status');
     const employeeId = searchParams.get('employeeId');
+    const locationId = searchParams.get('locationId');
+    const startDate = searchParams.get('startDate');
+    const endDate = searchParams.get('endDate');
 
     let whereConditions: any = {};
 
     // For employees, only show their own requests
     if (session.user.role === 'EMPLOYEE') {
       whereConditions.employeeId = session.user.id;
-    } else if (session.user.role === 'ADMIN' && employeeId) {
-      whereConditions.employeeId = employeeId;
+    } else if (session.user.role === 'MANAGER' || session.user.role === 'ADMIN') {
+      // Managers and admins can filter by employeeId
+      if (employeeId) {
+        whereConditions.employeeId = employeeId;
+      }
+      
+      // Filter by location if specified
+      if (locationId && locationId !== 'all') {
+        whereConditions.employee = {
+          locationId: locationId
+        };
+      }
     }
 
     if (status) {
       whereConditions.status = status.toUpperCase();
+    }
+
+    // Filter by date range if specified
+    if (startDate || endDate) {
+      whereConditions.AND = [];
+      if (startDate) {
+        whereConditions.AND.push({
+          endDate: {
+            gte: new Date(startDate)
+          }
+        });
+      }
+      if (endDate) {
+        whereConditions.AND.push({
+          startDate: {
+            lte: new Date(endDate)
+          }
+        });
+      }
     }
 
     const timeOffRequests = await prisma.timeOffRequest.findMany({

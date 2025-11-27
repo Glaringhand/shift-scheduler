@@ -2,21 +2,27 @@
 'use client';
 
 import { useState } from 'react';
+import { useSession } from 'next-auth/react';
 import { Header } from '@/components/ui/header';
 import { WeeklyCalendar } from '@/components/calendar/weekly-calendar';
 import { TimeOffRequestModal } from '@/components/employee/time-off-request-modal';
 import { TimeOffHistory } from '@/components/employee/time-off-history';
 import { EmployeeStats } from '@/components/employee/employee-stats';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
 import { 
   Calendar, 
   Clock, 
   Plus,
   AlertCircle,
+  Users,
 } from 'lucide-react';
 
 export function EmployeeDashboard() {
+  const { data: session } = useSession();
   const [activeTab, setActiveTab] = useState('schedule');
   const [timeOffModal, setTimeOffModal] = useState({ isOpen: false });
+  const [showCoworkers, setShowCoworkers] = useState(false);
 
   const tabs = [
     { id: 'schedule', label: 'My Schedule', icon: Calendar },
@@ -59,17 +65,48 @@ export function EmployeeDashboard() {
           <div className="p-6">
             {activeTab === 'schedule' && (
               <div className="space-y-6">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between flex-wrap gap-4">
                   <h2 className="text-lg font-semibold text-gray-900">
-                    My Work Schedule
+                    {showCoworkers ? 'Team Schedule' : 'My Work Schedule'}
                   </h2>
-                  <div className="flex items-center gap-2 text-sm text-gray-600 bg-blue-50 px-3 py-2 rounded-lg">
-                    <AlertCircle className="w-4 h-4 text-blue-600" />
-                    Only published schedules are shown
+                  <div className="flex items-center gap-4 flex-wrap">
+                    {/* View Coworkers Toggle */}
+                    <div className="flex items-center gap-3 bg-gray-50 px-4 py-2 rounded-lg border border-gray-200">
+                      <Users className="w-4 h-4 text-gray-600" />
+                      <Label htmlFor="coworkers-toggle" className="text-sm font-medium cursor-pointer">
+                        View Coworkers
+                      </Label>
+                      <Switch 
+                        id="coworkers-toggle"
+                        checked={showCoworkers}
+                        onCheckedChange={setShowCoworkers}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 text-sm text-gray-600 bg-blue-50 px-3 py-2 rounded-lg">
+                      <AlertCircle className="w-4 h-4 text-blue-600" />
+                      Only published schedules are shown
+                    </div>
                   </div>
                 </div>
 
-                <WeeklyCalendar />
+                <div className="relative">
+                  <WeeklyCalendar 
+                    showCoworkers={showCoworkers}
+                    selectedLocationId={session?.user?.locationId}
+                  />
+                  
+                  {/* Floating Action Button for Time Off Request */}
+                  <button
+                    onClick={() => setTimeOffModal({ isOpen: true })}
+                    className="fixed bottom-8 right-8 neu-raised rounded-full p-4 shadow-lg hover:shadow-xl transition-all duration-200 group bg-primary text-white z-50"
+                    title="Request Time Off"
+                  >
+                    <Plus className="w-6 h-6" />
+                    <span className="absolute right-full mr-3 top-1/2 transform -translate-y-1/2 bg-gray-900 text-white px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                      Request Time Off
+                    </span>
+                  </button>
+                </div>
               </div>
             )}
 

@@ -119,8 +119,8 @@ export function AdminDashboard() {
             // Managers default to their assigned location
             setSelectedLocation(session.user.locationId);
           } else if (session?.user?.role === 'ADMIN') {
-            // Admins default to the first location
-            setSelectedLocation(data[0].id);
+            // Admins default to "all" to see all locations
+            setSelectedLocation('all');
           }
         }
       } else {
@@ -285,6 +285,9 @@ export function AdminDashboard() {
                           disabled={session?.user?.role === 'MANAGER'}
                         >
                           <option value="">Select a location</option>
+                          {session?.user?.role === 'ADMIN' && (
+                            <option value="all">All Locations</option>
+                          )}
                           {locations.map((location) => (
                             <option key={location.id} value={location.id}>
                               {location.name}
@@ -376,7 +379,10 @@ export function AdminDashboard() {
                         className="neu-input px-4 py-2 flex-1 min-w-[200px]"
                         disabled={session?.user?.role === 'MANAGER'}
                       >
-                        <option value="">All Locations</option>
+                        <option value="">Select a location</option>
+                        {session?.user?.role === 'ADMIN' && (
+                          <option value="all">All Locations</option>
+                        )}
                         {locations.map((location) => (
                           <option key={location.id} value={location.id}>
                             {location.name}

@@ -42,6 +42,7 @@ interface WeeklyCalendarProps {
   selectedEmployeeId?: string | null;
   selectedLocationId?: string | null;
   refreshTrigger?: number;
+  showCoworkers?: boolean; // For employees: show all coworkers' shifts at their location
 }
 
 export function WeeklyCalendar({
@@ -50,7 +51,8 @@ export function WeeklyCalendar({
   onShiftDelete,
   selectedEmployeeId,
   selectedLocationId,
-  refreshTrigger
+  refreshTrigger,
+  showCoworkers = false
 }: WeeklyCalendarProps) {
   const { data: session } = useSession() || {};
   const [currentWeek, setCurrentWeek] = useState(new Date());
@@ -63,6 +65,7 @@ export function WeeklyCalendar({
   const [bulkActionMode, setBulkActionMode] = useState(false);
   const [unassignedShifts, setUnassignedShifts] = useState<Shift[]>([]);
   const [availableShifts, setAvailableShifts] = useState<Shift[]>([]);
+  const [timeOffRequests, setTimeOffRequests] = useState<any[]>([]);
   const [showWeekPicker, setShowWeekPicker] = useState(false);
   const [showCopyWeekPicker, setShowCopyWeekPicker] = useState(false);
   const [viewRange, setViewRange] = useState<'week' | 'payPeriod' | 'month'>('week');
@@ -100,11 +103,19 @@ export function WeeklyCalendar({
       const params = new URLSearchParams({
         startDate: startDate.toISOString().split('T')[0],
         endDate: endDate.toISOString().split('T')[0],
-        locationId: selectedLocationId,
       });
 
-      if (selectedEmployeeId) {
-        params.append('employeeId', selectedEmployeeId);
+      // Only add locationId if it's not "all"
+      if (selectedLocationId !== 'all') {
+        params.append('locationId', selectedLocationId);
+      }
+
+      // If showing coworkers, don't filter by employeeId (show all at location)
+      // Otherwise, filter by selectedEmployeeId for admins, or session user for employees
+      if (!showCoworkers) {
+        if (selectedEmployeeId) {
+          params.append('employeeId', selectedEmployeeId);
+        }
       }
 
       const response = await fetch(`/api/shifts?${params}`);
@@ -129,9 +140,13 @@ export function WeeklyCalendar({
 
       if (response.ok) {
         const allEmployees = data.employees || [];
-        // Filter employees by selected location
-        const locationEmployees = allEmployees.filter((emp: any) => emp.locationId === selectedLocationId);
-        setEmployees(locationEmployees);
+        // Filter employees by selected location (unless "all" is selected)
+        if (selectedLocationId === 'all') {
+          setEmployees(allEmployees);
+        } else {
+          const locationEmployees = allEmployees.filter((emp: any) => emp.locationId === selectedLocationId);
+          setEmployees(locationEmployees);
+        }
       }
     } catch (error) {
       console.error('Error fetching employees:', error);
@@ -139,7 +154,7 @@ export function WeeklyCalendar({
   };
 
   const fetchScheduleStatus = async () => {
-    if (!isAdmin || !selectedLocationId) return;
+    if (!isAdmin || !selectedLocationId || selectedLocationId === 'all') return;
 
     try {
       const sunday = weekDates[0];
@@ -154,6 +169,36 @@ export function WeeklyCalendar({
     }
   };
 
+  const fetchTimeOffRequests = async () => {
+    // Only fetch for admins and managers
+    if (!isAdmin || !selectedLocationId) return;
+
+    try {
+      const startDate = datesToShow[0];
+      const endDate = datesToShow[datesToShow.length - 1];
+      
+      const params = new URLSearchParams({
+        status: 'PENDING',
+        startDate: startDate.toISOString().split('T')[0],
+        endDate: endDate.toISOString().split('T')[0],
+      });
+
+      // Add locationId filter if not "all"
+      if (selectedLocationId !== 'all') {
+        params.append('locationId', selectedLocationId);
+      }
+
+      const response = await fetch(`/api/time-off?${params}`);
+      const data = await response.json();
+
+      if (response.ok) {
+        setTimeOffRequests(data.timeOffRequests || []);
+      }
+    } catch (error) {
+      console.error('Error fetching time-off requests:', error);
+    }
+  };
+
   useEffect(() => {
     const loadData = async () => {
       setLoading(true);
@@ -161,6 +206,7 @@ export function WeeklyCalendar({
         fetchShifts(),
         fetchEmployees(),
         fetchScheduleStatus(),
+        fetchTimeOffRequests(),
       ]);
       setLoading(false);
     };
@@ -171,8 +217,9 @@ export function WeeklyCalendar({
       setLoading(false);
       setShifts([]);
       setEmployees([]);
+      setTimeOffRequests([]);
     }
-  }, [currentWeek, selectedEmployeeId, selectedLocationId, session, refreshTrigger]);
+  }, [currentWeek, selectedEmployeeId, selectedLocationId, session, refreshTrigger, showCoworkers]);
 
   const navigateWeek = (direction: 'prev' | 'next') => {
     const newWeek = new Date(currentWeek);
@@ -181,8 +228,8 @@ export function WeeklyCalendar({
   };
 
   const publishSchedule = async (action: 'publish' | 'unpublish') => {
-    if (!selectedLocationId) {
-      toast.error('Please select a location first');
+    if (!selectedLocationId || selectedLocationId === 'all') {
+      toast.error('Please select a specific location to publish the schedule');
       return;
     }
     
@@ -364,6 +411,20 @@ export function WeeklyCalendar({
       shift.date.split('T')[0] === dateStr && 
       shift.employee.id === employeeId
     ) || [];
+  };
+
+  const getTimeOffForDateAndEmployee = (date: Date, employeeId: string) => {
+    const dateStr = date.toISOString().split('T')[0];
+    const checkDate = new Date(dateStr);
+    
+    return timeOffRequests?.filter(request => {
+      const startDate = new Date(request.startDate.split('T')[0]);
+      const endDate = new Date(request.endDate.split('T')[0]);
+      
+      return request.employee.id === employeeId &&
+             checkDate >= startDate &&
+             checkDate <= endDate;
+    }) || [];
   };
 
   const getEmployeesToShow = () => {
@@ -1006,6 +1067,31 @@ export function WeeklyCalendar({
                             shift?.status === 'PUBLISHED' ? 'bg-green-400' : 'bg-yellow-400'
                           }`}></div>
                         </div>
+                      
+                      {/* Time Off Requests (Admin/Manager Only) */}
+                      {isAdmin && getTimeOffForDateAndEmployee(date, employee?.id || '')?.map((request) => (
+                        <div
+                          key={request.id}
+                          className="mb-2 px-4 py-3 bg-orange-100 border-2 border-orange-300 rounded-lg cursor-pointer hover:bg-orange-200 transition-colors"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toast.info(`Time-Off Request: ${request.reason}\nFrom: ${new Date(request.startDate).toLocaleDateString()} To: ${new Date(request.endDate).toLocaleDateString()}`);
+                          }}
+                        >
+                          <div className="flex items-center gap-2">
+                            <Clock className="w-4 h-4 text-orange-600" />
+                            <span className="text-sm font-semibold text-orange-900">
+                              Time Off Request
+                            </span>
+                          </div>
+                          <div className="text-xs text-orange-700 mt-1 truncate">
+                            {request.reason}
+                          </div>
+                          <div className="text-xs text-orange-600 mt-1 font-medium">
+                            Pending Approval
+                          </div>
+                        </div>
+                      ))}
                       ))}
                     </div>
                   ))}
