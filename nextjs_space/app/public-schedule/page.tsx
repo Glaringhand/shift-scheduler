@@ -5,7 +5,7 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Calendar, MapPin, ChevronLeft, ChevronRight, Clock, User } from 'lucide-react';
-import { formatDate, getWeekDates } from '@/lib/utils';
+import { formatDate, getWeekDates, getPayPeriodDates } from '@/lib/utils';
 import toast from 'react-hot-toast';
 
 interface Location {
@@ -23,6 +23,7 @@ interface Shift {
   breakMinutes: number;
   color: string;
   totalHours?: number;
+  status: 'DRAFT' | 'PUBLISHED';
   employee: {
     name: string;
     employeeNumber?: string;
@@ -45,9 +46,10 @@ export default function PublicSchedulePage() {
   const [selectedLocation, setSelectedLocation] = useState<string>('');
   const [currentWeek, setCurrentWeek] = useState<Date>(new Date());
   const [shifts, setShifts] = useState<Shift[]>([]);
-  const [schedule, setSchedule] = useState<Schedule | null>(null);
+  const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [loading, setLoading] = useState(false);
   const [employees, setEmployees] = useState<{ id: string; name: string; employeeNumber?: string }[]>([]);
+  const [viewAllLocations, setViewAllLocations] = useState(false);
 
   // Load locations on mount
   useEffect(() => {
@@ -56,10 +58,10 @@ export default function PublicSchedulePage() {
 
   // Load schedule when location or week changes
   useEffect(() => {
-    if (selectedLocation) {
+    if (selectedLocation || viewAllLocations) {
       fetchSchedule();
     }
-  }, [selectedLocation, currentWeek]);
+  }, [selectedLocation, currentWeek, viewAllLocations]);
 
   const fetchLocations = async () => {
     try {
@@ -76,52 +78,51 @@ export default function PublicSchedulePage() {
   const fetchSchedule = async () => {
     setLoading(true);
     try {
-      const sunday = new Date(currentWeek);
-      sunday.setDate(currentWeek.getDate() - currentWeek.getDay());
-      sunday.setHours(0, 0, 0, 0);
+      // Get pay period dates (2 weeks)
+      const payPeriodDates = getPayPeriodDates(currentWeek);
+      const startDate = payPeriodDates[0];
+      const endDate = payPeriodDates[payPeriodDates.length - 1];
 
-      // Fetch schedule status
-      const scheduleResponse = await fetch(
-        `/api/schedules?weekStart=${sunday.toISOString()}&locationId=${selectedLocation}`
-      );
+      // Build API params
+      const shiftsParams = new URLSearchParams({
+        startDate: startDate.toISOString().split('T')[0],
+        endDate: endDate.toISOString().split('T')[0],
+      });
+
+      // Add location filter if not viewing all locations
+      if (!viewAllLocations && selectedLocation) {
+        shiftsParams.append('locationId', selectedLocation);
+      }
+
+      // Fetch shifts (public endpoint automatically filters for published only)
+      const shiftsResponse = await fetch(`/api/shifts?${shiftsParams}`);
       
-      if (scheduleResponse.ok) {
-        const schedules = await scheduleResponse.json();
-        const currentSchedule = schedules.find(
-          (s: Schedule) => s.status === 'PUBLISHED'
-        );
-        setSchedule(currentSchedule || null);
+      if (shiftsResponse.ok) {
+        const shiftsData = await shiftsResponse.json();
+        const publishedShifts = shiftsData.filter((s: Shift) => s.employee && s.status === 'PUBLISHED');
+        setShifts(publishedShifts);
 
-        if (currentSchedule) {
-          // Fetch shifts
-          const shiftsResponse = await fetch(
-            `/api/shifts?locationId=${selectedLocation}&weekStart=${sunday.toISOString()}`
-          );
-          
-          if (shiftsResponse.ok) {
-            const shiftsData = await shiftsResponse.json();
-            const publishedShifts = shiftsData.filter((s: Shift) => s.employee);
-            setShifts(publishedShifts);
+        // Extract unique employees
+        const uniqueEmployees = Array.from(
+          new Map(
+            publishedShifts.map((s: Shift) => [
+              s.employee.name,
+              { 
+                id: s.employee.name, 
+                name: s.employee.name,
+                employeeNumber: s.employee.employeeNumber
+              }
+            ])
+          ).values()
+        ) as { id: string; name: string; employeeNumber?: string }[];
+        setEmployees(uniqueEmployees);
 
-            // Extract unique employees
-            const uniqueEmployees = Array.from(
-              new Map(
-                publishedShifts.map((s: Shift) => [
-                  s.employee.name,
-                  { 
-                    id: s.employee.name, 
-                    name: s.employee.name,
-                    employeeNumber: s.employee.employeeNumber
-                  }
-                ])
-              ).values()
-            ) as { id: string; name: string; employeeNumber?: string }[];
-            setEmployees(uniqueEmployees);
-          }
-        } else {
-          setShifts([]);
-          setEmployees([]);
-        }
+        // Check if any schedules are published
+        setSchedules(publishedShifts.length > 0 ? [{ id: '1', weekStart: startDate.toISOString(), status: 'PUBLISHED' }] : []);
+      } else {
+        setShifts([]);
+        setEmployees([]);
+        setSchedules([]);
       }
     } catch (error) {
       console.error('Error fetching schedule:', error);
@@ -131,23 +132,19 @@ export default function PublicSchedulePage() {
     }
   };
 
-  const handlePreviousWeek = () => {
+  const handlePreviousPeriod = () => {
     const newDate = new Date(currentWeek);
-    newDate.setDate(newDate.getDate() - 7);
+    newDate.setDate(newDate.getDate() - 14); // Move back by 2 weeks
     setCurrentWeek(newDate);
   };
 
-  const handleNextWeek = () => {
+  const handleNextPeriod = () => {
     const newDate = new Date(currentWeek);
-    newDate.setDate(newDate.getDate() + 7);
+    newDate.setDate(newDate.getDate() + 14); // Move forward by 2 weeks
     setCurrentWeek(newDate);
   };
 
-  const getShiftsForEmployeeAndDay = (employeeName: string, dayOffset: number) => {
-    const sunday = new Date(currentWeek);
-    sunday.setDate(currentWeek.getDate() - currentWeek.getDay());
-    const targetDate = new Date(sunday);
-    targetDate.setDate(sunday.getDate() + dayOffset);
+  const getShiftsForEmployeeAndDay = (employeeName: string, targetDate: Date) => {
     const targetDateStr = targetDate.toISOString().split('T')[0];
 
     return shifts.filter(
@@ -155,8 +152,8 @@ export default function PublicSchedulePage() {
     );
   };
 
-  const weekDates = getWeekDates(currentWeek);
-  const daysOfWeek = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const payPeriodDates = getPayPeriodDates(currentWeek);
+  const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
@@ -177,17 +174,31 @@ export default function PublicSchedulePage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Location Selector */}
         <Card className="p-6 mb-6 neu-card">
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-4 flex-wrap">
             <MapPin className="h-5 w-5 text-primary" />
-            <div className="flex-1">
+            <div className="flex-1 min-w-[250px]">
               <label className="text-sm font-medium text-gray-700 block mb-2">
                 Select Location
               </label>
-              <Select value={selectedLocation} onValueChange={setSelectedLocation}>
+              <Select 
+                value={viewAllLocations ? 'all' : selectedLocation} 
+                onValueChange={(value) => {
+                  if (value === 'all') {
+                    setViewAllLocations(true);
+                    setSelectedLocation('');
+                  } else {
+                    setViewAllLocations(false);
+                    setSelectedLocation(value);
+                  }
+                }}
+              >
                 <SelectTrigger className="w-full sm:w-96">
                   <SelectValue placeholder="Choose a location to view schedule" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="all">
+                    <span className="font-semibold text-primary">All Locations</span>
+                  </SelectItem>
                   {locations.map((location) => (
                     <SelectItem key={location.id} value={location.id}>
                       {location.name}
@@ -199,33 +210,33 @@ export default function PublicSchedulePage() {
           </div>
         </Card>
 
-        {selectedLocation && (
+        {(selectedLocation || viewAllLocations) && (
           <>
-            {/* Week Navigation */}
+            {/* Pay Period Navigation */}
             <Card className="p-4 mb-6 neu-card">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between flex-wrap gap-4">
                 <Button
-                  onClick={handlePreviousWeek}
+                  onClick={handlePreviousPeriod}
                   variant="outline"
                   size="sm"
                   className="gap-2"
                 >
                   <ChevronLeft className="h-4 w-4" />
-                  Previous Week
+                  Previous Period
                 </Button>
                 <div className="text-center">
                   <p className="text-lg font-semibold text-gray-900">
-                    {formatDate(weekDates[0])} - {formatDate(weekDates[6])}
+                    {formatDate(payPeriodDates[0])} - {formatDate(payPeriodDates[13])}
                   </p>
-                  <p className="text-sm text-gray-600">Pay Period View</p>
+                  <p className="text-sm text-gray-600">Bi-Weekly Pay Period</p>
                 </div>
                 <Button
-                  onClick={handleNextWeek}
+                  onClick={handleNextPeriod}
                   variant="outline"
                   size="sm"
                   className="gap-2"
                 >
-                  Next Week
+                  Next Period
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
@@ -239,7 +250,7 @@ export default function PublicSchedulePage() {
                   <p className="mt-4 text-gray-600">Loading schedule...</p>
                 </div>
               </Card>
-            ) : !schedule ? (
+            ) : employees.length === 0 ? (
               <Card className="p-8 neu-card">
                 <div className="text-center">
                   <Calendar className="h-16 w-16 text-gray-400 mx-auto mb-4" />
@@ -247,89 +258,78 @@ export default function PublicSchedulePage() {
                     No Published Schedule
                   </h3>
                   <p className="text-gray-600">
-                    The schedule for this week and location has not been published yet.
+                    The schedule for this pay period has not been published yet.
                   </p>
                 </div>
               </Card>
             ) : (
               <Card className="p-6 neu-card overflow-x-auto">
-                <div className="min-w-[800px]">
+                <div className="min-w-[1400px]">
                   {/* Table Header */}
-                  <div className="grid grid-cols-8 gap-2 mb-4">
-                    <div className="font-semibold text-gray-700 p-2">
-                      <User className="h-5 w-5 inline mr-2" />
+                  <div className="grid gap-1 mb-4" style={{ gridTemplateColumns: '150px repeat(14, 1fr)' }}>
+                    <div className="font-semibold text-gray-700 p-2 sticky left-0 bg-white z-10">
+                      <User className="h-4 w-4 inline mr-1" />
                       Employee
                     </div>
-                    {daysOfWeek.map((day, index) => (
-                      <div key={day} className="font-semibold text-gray-700 p-2 text-center">
-                        <div>{day}</div>
-                        <div className="text-xs text-gray-500 font-normal">
-                          {formatDate(weekDates[index])}
+                    {payPeriodDates.map((date, index) => (
+                      <div key={index} className="font-semibold text-gray-700 p-1 text-center text-xs">
+                        <div>{daysOfWeek[date.getDay()]}</div>
+                        <div className="text-[10px] text-gray-500 font-normal">
+                          {date.getMonth() + 1}/{date.getDate()}
                         </div>
                       </div>
                     ))}
                   </div>
 
                   {/* Employee Rows */}
-                  {employees.length === 0 ? (
-                    <div className="text-center py-8 text-gray-600">
-                      No shifts scheduled for this week
-                    </div>
-                  ) : (
-                    employees.map((employee) => (
-                      <div
-                        key={employee.id}
-                        className="grid grid-cols-8 gap-2 mb-3 border-b border-gray-200 last:border-0 pb-3"
-                      >
-                        <div className="p-2">
-                          <div className="font-medium text-gray-900">{employee.name}</div>
-                          {employee.employeeNumber && (
-                            <div className="text-xs text-gray-500">#{employee.employeeNumber}</div>
-                          )}
-                        </div>
-                        {[0, 1, 2, 3, 4, 5, 6].map((dayOffset) => {
-                          const dayShifts = getShiftsForEmployeeAndDay(employee.name, dayOffset);
-                          return (
-                            <div key={dayOffset} className="p-1">
-                              {dayShifts.map((shift) => (
-                                <div
-                                  key={shift.id}
-                                  className="mb-1 p-2 rounded text-xs"
-                                  style={{
-                                    backgroundColor: shift.color + '20',
-                                    borderLeft: `3px solid ${shift.color}`,
-                                  }}
-                                >
-                                  <div className="font-semibold" style={{ color: shift.color }}>
-                                    {shift.position.name}
-                                  </div>
-                                  <div className="flex items-center gap-1 mt-1 text-gray-700">
-                                    <Clock className="h-3 w-3" />
-                                    <span>
-                                      {shift.startTime} - {shift.endTime}
-                                    </span>
-                                  </div>
-                                  {shift.totalHours && (
-                                    <div className="text-gray-600 mt-1">
-                                      {shift.totalHours.toFixed(1)}h
-                                    </div>
-                                  )}
-                                </div>
-                              ))}
-                            </div>
-                          );
-                        })}
+                  {employees.map((employee) => (
+                    <div
+                      key={employee.id}
+                      className="grid gap-1 mb-2 border-b border-gray-200 last:border-0 pb-2"
+                      style={{ gridTemplateColumns: '150px repeat(14, 1fr)' }}
+                    >
+                      <div className="p-2 sticky left-0 bg-white z-10">
+                        <div className="font-medium text-gray-900 text-sm">{employee.name}</div>
+                        {employee.employeeNumber && (
+                          <div className="text-xs text-gray-500">#{employee.employeeNumber}</div>
+                        )}
                       </div>
-                    ))
-                  )}
+                      {payPeriodDates.map((date, dayIndex) => {
+                        const dayShifts = getShiftsForEmployeeAndDay(employee.name, date);
+                        return (
+                          <div key={dayIndex} className="p-0.5">
+                            {dayShifts.map((shift) => (
+                              <div
+                                key={shift.id}
+                                className="mb-1 p-1 rounded text-[10px]"
+                                style={{
+                                  backgroundColor: shift.color + '20',
+                                  borderLeft: `2px solid ${shift.color}`,
+                                }}
+                              >
+                                <div className="font-semibold truncate" style={{ color: shift.color }}>
+                                  {shift.position.name}
+                                </div>
+                                <div className="flex items-center gap-0.5 mt-0.5 text-gray-700">
+                                  <Clock className="h-2 w-2" />
+                                  <span className="truncate">
+                                    {shift.startTime.slice(0, 5)}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
                 </div>
               </Card>
             )}
 
-            {schedule && (
+            {shifts.length > 0 && (
               <div className="mt-4 text-center text-sm text-gray-600">
-                Published on {new Date(schedule.publishedAt!).toLocaleDateString()} at{' '}
-                {new Date(schedule.publishedAt!).toLocaleTimeString()}
+                Showing {shifts.length} published shift(s) for {viewAllLocations ? 'all locations' : 'selected location'}
               </div>
             )}
           </>

@@ -115,6 +115,9 @@ export function WeeklyCalendar({
       if (!showCoworkers) {
         if (selectedEmployeeId) {
           params.append('employeeId', selectedEmployeeId);
+        } else if (!isAdmin && session?.user?.id) {
+          // For employees, show only their own shifts when not viewing coworkers
+          params.append('employeeId', session.user.id);
         }
       }
 
@@ -132,7 +135,8 @@ export function WeeklyCalendar({
   };
 
   const fetchEmployees = async () => {
-    if (!isAdmin || !selectedLocationId) return;
+    // Fetch employees for admins or when showCoworkers is enabled
+    if (!selectedLocationId || (!isAdmin && !showCoworkers)) return;
 
     try {
       const response = await fetch('/api/employees');
@@ -140,8 +144,8 @@ export function WeeklyCalendar({
 
       if (response.ok) {
         const allEmployees = data.employees || [];
-        // Filter employees by selected location (unless "all" is selected)
-        if (selectedLocationId === 'all') {
+        // Filter employees by selected location (unless "all" is selected for admins)
+        if (selectedLocationId === 'all' && isAdmin) {
           setEmployees(allEmployees);
         } else {
           const locationEmployees = allEmployees.filter((emp: any) => emp.locationId === selectedLocationId);

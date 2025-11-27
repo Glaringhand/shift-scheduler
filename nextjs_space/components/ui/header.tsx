@@ -12,14 +12,55 @@ import {
   Menu,
   X
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 
 export function Header() {
   const { data: session } = useSession() || {};
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [notificationCount, setNotificationCount] = useState(0);
+  const router = useRouter();
+
+  const isEmployee = session?.user?.role === 'EMPLOYEE';
+
+  // Fetch notification count for employees
+  useEffect(() => {
+    if (!isEmployee) return;
+    
+    const fetchNotifications = async () => {
+      try {
+        const response = await fetch('/api/time-off');
+        if (response.ok) {
+          const data = await response.json();
+          // Count requests that are approved or denied and updated in last 7 days
+          const recentResponses = (data.timeOffRequests || []).filter((req: any) => {
+            if (req.status === 'PENDING') return false;
+            const updatedAt = new Date(req.updatedAt || req.createdAt);
+            const sevenDaysAgo = new Date();
+            sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+            return updatedAt > sevenDaysAgo;
+          });
+          setNotificationCount(recentResponses.length);
+        }
+      } catch (error) {
+        console.error('Error fetching notifications:', error);
+      }
+    };
+    
+    fetchNotifications();
+    // Refresh every 60 seconds
+    const interval = setInterval(fetchNotifications, 60000);
+    return () => clearInterval(interval);
+  }, [isEmployee]);
 
   const handleSignOut = () => {
     signOut({ callbackUrl: '/login' });
+  };
+
+  const handleNotificationClick = () => {
+    if (isEmployee) {
+      router.push('/employee/dashboard?tab=time-off');
+    }
   };
 
   return (
@@ -57,8 +98,16 @@ export function Header() {
 
             {/* Actions */}
             <div className="flex items-center gap-2">
-              <button className="neu-button p-2.5 text-muted-foreground hover:text-primary">
+              <button 
+                onClick={handleNotificationClick}
+                className="neu-button p-2.5 text-muted-foreground hover:text-primary relative"
+              >
                 <Bell className="w-5 h-5" />
+                {notificationCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-semibold">
+                    {notificationCount > 9 ? '9+' : notificationCount}
+                  </span>
+                )}
               </button>
               <button className="neu-button p-2.5 text-muted-foreground hover:text-primary">
                 <Settings className="w-5 h-5" />
@@ -99,9 +148,17 @@ export function Header() {
             </div>
             
             <div className="flex gap-2">
-              <button className="flex-1 neu-button flex items-center justify-center gap-2 p-3 text-foreground">
+              <button 
+                onClick={handleNotificationClick}
+                className="flex-1 neu-button flex items-center justify-center gap-2 p-3 text-foreground relative"
+              >
                 <Bell className="w-4 h-4" />
                 <span className="text-sm">Notifications</span>
+                {notificationCount > 0 && (
+                  <span className="absolute top-2 left-12 bg-red-500 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center font-semibold">
+                    {notificationCount > 9 ? '9+' : notificationCount}
+                  </span>
+                )}
               </button>
               <button className="flex-1 neu-button flex items-center justify-center gap-2 p-3 text-foreground">
                 <Settings className="w-4 h-4" />

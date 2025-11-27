@@ -1,8 +1,9 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
+import { useSearchParams } from 'next/navigation';
 import { Header } from '@/components/ui/header';
 import { WeeklyCalendar } from '@/components/calendar/weekly-calendar';
 import { TimeOffRequestModal } from '@/components/employee/time-off-request-modal';
@@ -20,9 +21,18 @@ import {
 
 export function EmployeeDashboard() {
   const { data: session } = useSession();
-  const [activeTab, setActiveTab] = useState('schedule');
+  const searchParams = useSearchParams();
+  const initialTab = searchParams?.get('tab') || 'schedule';
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [timeOffModal, setTimeOffModal] = useState({ isOpen: false });
   const [showCoworkers, setShowCoworkers] = useState(false);
+
+  // Update active tab when URL changes
+  useEffect(() => {
+    if (searchParams?.get('tab')) {
+      setActiveTab(searchParams.get('tab') || 'schedule');
+    }
+  }, [searchParams]);
 
   const tabs = [
     { id: 'schedule', label: 'My Schedule', icon: Calendar },

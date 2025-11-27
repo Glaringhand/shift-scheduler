@@ -11,6 +11,8 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const weekStart = searchParams.get('weekStart');
+    const startDate = searchParams.get('startDate');
+    const endDate = searchParams.get('endDate');
     const employeeId = searchParams.get('employeeId');
     const locationId = searchParams.get('locationId');
 
@@ -63,15 +65,20 @@ export async function GET(request: NextRequest) {
       }
     }
 
-    // Filter by week if specified
+    // Filter by date range - support both weekStart and startDate/endDate params
     if (weekStart) {
-      const startDate = new Date(weekStart);
-      const endDate = new Date(startDate);
-      endDate.setDate(endDate.getDate() + 6);
+      const start = new Date(weekStart);
+      const end = new Date(start);
+      end.setDate(end.getDate() + 6);
       
       whereConditions.date = {
-        gte: startDate,
-        lte: endDate,
+        gte: start,
+        lte: end,
+      };
+    } else if (startDate && endDate) {
+      whereConditions.date = {
+        gte: new Date(startDate),
+        lte: new Date(endDate),
       };
     }
 
