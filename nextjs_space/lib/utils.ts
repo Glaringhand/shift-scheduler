@@ -20,7 +20,14 @@ export function calculateShiftHours(startTime: string, endTime: string, breakMin
   const endHour = parseInt(endTime.split(':')[0]);
   const endMinute = parseInt(endTime.split(':')[1]);
   
-  const totalMinutes = (endHour * 60 + endMinute) - (startHour * 60 + startMinute) - breakMinutes;
+  let totalMinutes = (endHour * 60 + endMinute) - (startHour * 60 + startMinute);
+  
+  // Handle overnight shifts (e.g., 22:00 to 07:00)
+  if (totalMinutes < 0) {
+    totalMinutes += 24 * 60; // Add 24 hours in minutes
+  }
+  
+  totalMinutes -= breakMinutes;
   return Math.max(0, totalMinutes / 60);
 }
 

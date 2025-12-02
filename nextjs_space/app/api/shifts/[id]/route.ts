@@ -14,7 +14,7 @@ export async function PUT(
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.role !== 'ADMIN') {
+    if (!session?.user || (session.user.role !== 'ADMIN' && session.user.role !== 'MANAGER')) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -31,6 +31,18 @@ export async function PUT(
       status,
       templateName
     } = body;
+
+    // For managers, verify the shift belongs to their location
+    if (session.user.role === 'MANAGER') {
+      const existingShift = await prisma.shift.findUnique({
+        where: { id: params.id },
+        select: { locationId: true }
+      });
+
+      if (!existingShift || existingShift.locationId !== session.user.locationId) {
+        return NextResponse.json({ error: "You can only edit shifts in your location" }, { status: 403 });
+      }
+    }
 
     // Calculate total hours
     const totalHours = calculateShiftHours(startTime, endTime, breakMinutes);
@@ -82,8 +94,20 @@ export async function DELETE(
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.role !== 'ADMIN') {
+    if (!session?.user || (session.user.role !== 'ADMIN' && session.user.role !== 'MANAGER')) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    // For managers, verify the shift belongs to their location
+    if (session.user.role === 'MANAGER') {
+      const existingShift = await prisma.shift.findUnique({
+        where: { id: params.id },
+        select: { locationId: true }
+      });
+
+      if (!existingShift || existingShift.locationId !== session.user.locationId) {
+        return NextResponse.json({ error: "You can only delete shifts in your location" }, { status: 403 });
+      }
     }
 
     await prisma.shift.delete({

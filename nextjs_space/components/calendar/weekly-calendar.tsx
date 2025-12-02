@@ -1012,7 +1012,7 @@ export function WeeklyCalendar({
 
       {/* Calendar Grid */}
       <div className="overflow-x-auto neu-scrollbar">
-        <div className="min-w-full">
+        <div className={viewRange === 'payPeriod' ? 'min-w-[1800px]' : viewRange === 'month' ? 'min-w-[2400px]' : 'min-w-[1200px]'}>
           {viewRange === 'week' && (
             <>
               {/* Single Week View */}
