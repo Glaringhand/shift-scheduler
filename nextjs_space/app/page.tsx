@@ -11,7 +11,8 @@ export default async function HomePage() {
   }
 
   // Redirect based on role
-  if (session.user.role === "ADMIN") {
+  // Both ADMIN and MANAGER (Team Lead) go to admin dashboard
+  if (session.user.role === "ADMIN" || session.user.role === "MANAGER") {
     redirect("/admin/dashboard");
   } else {
     redirect("/employee/dashboard");

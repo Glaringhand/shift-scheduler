@@ -11,7 +11,8 @@ export default async function AdminDashboardPage() {
     redirect("/login");
   }
 
-  if (session.user.role !== "ADMIN") {
+  // Allow both ADMIN and MANAGER (Team Lead) to access admin dashboard
+  if (session.user.role !== "ADMIN" && session.user.role !== "MANAGER") {
     redirect("/employee/dashboard");
   }
 

@@ -24,6 +24,7 @@ export async function PUT(
     const phone = formData.get('phone') as string | null;
     const positionId = formData.get('positionId') as string;
     const locationId = formData.get('locationId') as string;
+    const role = formData.get('role') as string;
     const isActive = formData.get('isActive') === 'true';
     const employeeNumber = formData.get('employeeNumber') as string | null;
     const hireDate = formData.get('hireDate') as string | null;
@@ -75,6 +76,7 @@ export async function PUT(
       phone: phone || null,
       positionId,
       locationId,
+      role: role as any,
       isActive,
       employeeNumber: employeeNumber || null,
       hireDate: hireDate ? new Date(hireDate) : null,
@@ -88,13 +90,14 @@ export async function PUT(
     }
 
     const employee = await prisma.user.update({
-      where: { id: params.id, role: 'EMPLOYEE' },
+      where: { id: params.id },
       data: updateData,
       select: {
         id: true,
         email: true,
         name: true,
         phone: true,
+        role: true,
         employeeNumber: true,
         hireDate: true,
         profilePhoto: true,

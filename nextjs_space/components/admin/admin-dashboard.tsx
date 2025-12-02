@@ -53,6 +53,7 @@ interface Employee {
   name: string | null;
   email: string;
   phone: string | null;
+  role?: string;
   employeeNumber: string | null;
   hireDate: Date | string | null;
   profilePhoto: string | null;
@@ -520,12 +521,29 @@ function EmployeeCard({
             </button>
           </div>
 
-          {/* Employee Number, Location & Position */}
+          {/* Employee Number, Role, Location & Position */}
           <div className="mt-3 space-y-2">
             {employee.employeeNumber && (
               <div className="flex items-center gap-2 text-xs">
                 <span className="text-muted-foreground">ID:</span>
                 <span className="font-medium">{employee.employeeNumber}</span>
+              </div>
+            )}
+            
+            {/* Role Badge */}
+            {employee.role && (
+              <div className="flex items-center gap-2">
+                <span 
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                    employee.role === 'ADMIN' 
+                      ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400'
+                      : employee.role === 'MANAGER'
+                      ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
+                      : 'bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-400'
+                  }`}
+                >
+                  {employee.role === 'ADMIN' ? 'Administrator' : employee.role === 'MANAGER' ? 'Team Lead' : 'Employee'}
+                </span>
               </div>
             )}
             

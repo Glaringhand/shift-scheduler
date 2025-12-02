@@ -13,7 +13,8 @@ export async function PUT(
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.role !== 'ADMIN') {
+    // Allow both ADMIN and MANAGER (Team Lead) to approve/deny requests
+    if (!session?.user || (session.user.role !== 'ADMIN' && session.user.role !== 'MANAGER')) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 

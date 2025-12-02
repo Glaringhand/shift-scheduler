@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, User, Mail, Phone, Save, Send, MapPin, Calendar, Hash, MessageSquare, Upload, Image as ImageIcon, Link as LinkIcon } from 'lucide-react';
+import { X, User, Mail, Phone, Save, Send, MapPin, Calendar, Hash, MessageSquare, Upload, Image as ImageIcon, Link as LinkIcon, Shield, Lock, Copy } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { downloadFile } from '@/lib/s3';
 import Image from 'next/image';
@@ -19,6 +19,7 @@ interface Employee {
   notes: string | null;
   positionId: string | null;
   locationId?: string | null;
+  role?: string;
   position?: {
     id: string;
     name: string;
@@ -62,6 +63,8 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
     notes: employee?.notes || '',
     positionId: employee?.positionId || '',
     locationId: employee?.locationId || '',
+    role: employee?.role || 'EMPLOYEE',
+    password: '',
     sendInvite: !employee,
   });
   
@@ -74,6 +77,7 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sendingResetLink, setSendingResetLink] = useState(false);
+  const [resetLink, setResetLink] = useState<string | null>(null);
 
   // Fetch positions, locations and load photo when modal opens
   useEffect(() => {
@@ -99,6 +103,8 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
         notes: employee.notes || '',
         positionId: employee.positionId || '',
         locationId: employee.locationId || '',
+        role: employee.role || 'EMPLOYEE',
+        password: '',
         sendInvite: false,
       });
       setProfilePhoto(null);
@@ -116,6 +122,8 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
         notes: '',
         positionId: '',
         locationId: defaultLocationId || '',
+        role: 'EMPLOYEE',
+        password: '',
         sendInvite: true,
       });
       setProfilePhoto(null);
@@ -203,15 +211,8 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
       const data = await response.json();
 
       if (response.ok) {
-        toast.success('Password reset link generated!', { duration: 6000 });
-        // Show the reset link for admin to share
-        toast(
-          <div className="flex flex-col gap-2">
-            <p className="font-medium">Share this link with the employee:</p>
-            <code className="text-xs bg-gray-100 p-2 rounded break-all">{data.resetLink}</code>
-          </div>,
-          { duration: 15000 }
-        );
+        setResetLink(data.resetLink);
+        toast.success('Password reset link generated!', { duration: 4000 });
       } else {
         toast.error(data.error || 'Failed to generate reset link');
       }
@@ -219,6 +220,13 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
       toast.error('Something went wrong');
     } finally {
       setSendingResetLink(false);
+    }
+  };
+
+  const handleCopyResetLink = () => {
+    if (resetLink) {
+      navigator.clipboard.writeText(resetLink);
+      toast.success('Reset link copied to clipboard!');
     }
   };
 
@@ -240,6 +248,18 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
       return;
     }
 
+    // Require password for new employees
+    if (!employee && !formData.password) {
+      toast.error('Password is required for new employees');
+      return;
+    }
+
+    // Validate password strength
+    if (!employee && formData.password && formData.password.length < 6) {
+      toast.error('Password must be at least 6 characters');
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -253,11 +273,17 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
       formDataToSend.append('phone', formData.phone);
       formDataToSend.append('positionId', formData.positionId);
       formDataToSend.append('locationId', formData.locationId);
+      formDataToSend.append('role', formData.role);
       formDataToSend.append('employeeNumber', formData.employeeNumber);
       formDataToSend.append('hireDate', formData.hireDate);
       formDataToSend.append('contactInfo', formData.contactInfo);
       formDataToSend.append('notes', formData.notes);
       formDataToSend.append('isActive', 'true');
+      
+      // Add password for new employees
+      if (!employee && formData.password) {
+        formDataToSend.append('password', formData.password);
+      }
       
       if (profilePhoto) {
         formDataToSend.append('profilePhoto', profilePhoto);
@@ -275,18 +301,10 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
       const data = await response.json();
 
       if (response.ok) {
-        toast.success(employee ? 'Employee updated successfully' : 'Employee created successfully');
-        
-        // Show invite link for new employees
-        if (!employee && data.employee?.inviteToken) {
-          const inviteLink = `${window.location.origin}/reset-password?token=${data.employee.inviteToken}`;
-          toast(
-            <div className="flex flex-col gap-2">
-              <p className="font-medium">Share this invite link with the employee:</p>
-              <code className="text-xs bg-gray-100 p-2 rounded break-all">{inviteLink}</code>
-            </div>,
-            { duration: 15000 }
-          );
+        if (employee) {
+          toast.success('Employee updated successfully');
+        } else {
+          toast.success('Employee created successfully! Password has been set.');
         }
         
         if (onSuccess) {
@@ -448,6 +466,61 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
             </div>
           </div>
 
+          {/* Role and Password (for new employees) */}
+          <div className="p-4 bg-blue-50 rounded-lg border border-blue-200 space-y-4">
+            <h3 className="text-sm font-medium text-blue-800 flex items-center gap-2">
+              <Shield className="w-4 h-4" />
+              Access & Security
+            </h3>
+            
+            <div className="grid grid-cols-2 gap-4">
+              {/* Role */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <Shield className="w-4 h-4 inline mr-1" />
+                  User Role *
+                </label>
+                <select
+                  value={formData.role}
+                  onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  required
+                >
+                  <option value="EMPLOYEE">Employee</option>
+                  <option value="MANAGER">Team Lead</option>
+                  <option value="ADMIN">Administrator</option>
+                </select>
+                <p className="text-xs text-gray-500 mt-1">
+                  {formData.role === 'EMPLOYEE' && 'View schedules, make time-off requests'}
+                  {formData.role === 'MANAGER' && 'Create/modify schedules, approve requests'}
+                  {formData.role === 'ADMIN' && 'Full access, override everything'}
+                </p>
+              </div>
+
+              {/* Password (only for new employees) */}
+              {!employee && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    <Lock className="w-4 h-4 inline mr-1" />
+                    Initial Password *
+                  </label>
+                  <input
+                    type="password"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="Min. 6 characters"
+                    required
+                    minLength={6}
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    User can change password later
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Location */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -536,7 +609,7 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
 
           {/* Password Reset (for existing employees only) */}
           {employee && (
-            <div className="p-4 bg-yellow-50 rounded-lg border border-yellow-200">
+            <div className="p-4 bg-yellow-50 rounded-lg border border-yellow-200 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-medium text-yellow-800 mb-1">Password Reset</h3>
@@ -563,6 +636,23 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
                   )}
                 </button>
               </div>
+              
+              {/* Show generated link */}
+              {resetLink && (
+                <div className="flex items-center gap-2 p-3 bg-white rounded-lg border border-yellow-300">
+                  <code className="flex-1 text-xs text-gray-700 break-all">
+                    {resetLink}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={handleCopyResetLink}
+                    className="px-3 py-1.5 bg-yellow-600 hover:bg-yellow-700 text-white rounded-lg transition-colors flex items-center gap-1 text-xs whitespace-nowrap"
+                  >
+                    <Copy className="w-3 h-3" />
+                    Copy
+                  </button>
+                </div>
+              )}
             </div>
           )}
 

@@ -8,7 +8,8 @@ export default async function LoginPage() {
   const session = await getServerSession(authOptions);
 
   if (session?.user) {
-    if (session.user.role === "ADMIN") {
+    // Redirect ADMIN and MANAGER (Team Lead) to admin dashboard
+    if (session.user.role === "ADMIN" || session.user.role === "MANAGER") {
       redirect("/admin/dashboard");
     } else {
       redirect("/employee/dashboard");
