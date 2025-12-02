@@ -11,7 +11,6 @@ import { QuickStats } from '@/components/admin/quick-stats';
 import { TemplateManagement } from '@/components/admin/template-management';
 import toast from 'react-hot-toast';
 import Image from 'next/image';
-import { downloadFile } from '@/lib/s3';
 import { 
   Calendar, 
   Users, 
@@ -53,6 +52,7 @@ interface Employee {
   name: string | null;
   email: string;
   phone: string | null;
+  role?: string;
   employeeNumber: string | null;
   hireDate: Date | string | null;
   profilePhoto: string | null;
@@ -137,18 +137,18 @@ export function AdminDashboard() {
   const fetchEmployees = async () => {
     setLoadingEmployees(true);
     try {
-      const response = await fetch('/api/employees');
+      // Build URL with location filter
+      let url = '/api/employees';
+      if (selectedLocation && selectedLocation !== 'all') {
+        url += `?locationId=${selectedLocation}`;
+      }
+      
+      const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
         // API returns { employees: [...] }, so extract the array
         const allEmployees = Array.isArray(data) ? data : (data.employees || []);
-        
-        // Filter employees by selected location if not admin
-        if (selectedLocation && session?.user?.role !== 'ADMIN') {
-          setEmployees(allEmployees.filter((emp: Employee) => emp.locationId === selectedLocation));
-        } else {
-          setEmployees(allEmployees);
-        }
+        setEmployees(allEmployees);
       } else {
         toast.error('Failed to load employees');
         setEmployees([]);
@@ -474,11 +474,23 @@ function EmployeeCard({
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (employee.profilePhoto) {
-      downloadFile(employee.profilePhoto).then(setPhotoUrl).catch(() => {
-        console.error('Failed to load profile photo');
-      });
-    }
+    const loadPhoto = async () => {
+      if (employee.profilePhoto) {
+        try {
+          const response = await fetch(`/api/files/${encodeURIComponent(employee.profilePhoto)}`);
+          if (response.ok) {
+            const data = await response.json();
+            setPhotoUrl(data.url);
+          } else {
+            console.error('Failed to load profile photo');
+          }
+        } catch (error) {
+          console.error('Failed to load profile photo:', error);
+        }
+      }
+    };
+    
+    loadPhoto();
   }, [employee.profilePhoto]);
 
   return (
@@ -520,12 +532,29 @@ function EmployeeCard({
             </button>
           </div>
 
-          {/* Employee Number, Location & Position */}
+          {/* Employee Number, Role, Location & Position */}
           <div className="mt-3 space-y-2">
             {employee.employeeNumber && (
               <div className="flex items-center gap-2 text-xs">
                 <span className="text-muted-foreground">ID:</span>
                 <span className="font-medium">{employee.employeeNumber}</span>
+              </div>
+            )}
+            
+            {/* Role Badge */}
+            {employee.role && (
+              <div className="flex items-center gap-2">
+                <span 
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
+                    employee.role === 'ADMIN' 
+                      ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400'
+                      : employee.role === 'MANAGER'
+                      ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
+                      : 'bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-400'
+                  }`}
+                >
+                  {employee.role === 'ADMIN' ? 'Administrator' : employee.role === 'MANAGER' ? 'Team Lead' : 'Employee'}
+                </span>
               </div>
             )}
             

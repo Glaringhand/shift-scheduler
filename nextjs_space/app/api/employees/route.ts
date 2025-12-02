@@ -6,8 +6,9 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { uploadFile } from "@/lib/s3";
+import { hash } from "bcryptjs";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
 
@@ -15,11 +16,31 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Employees can only see employees from their own location
-    // Admins and managers can see all employees
-    const whereClause: any = { role: 'EMPLOYEE' };
-    if (session.user.role === 'EMPLOYEE' && session.user.locationId) {
+    // Get location filter from query params
+    const { searchParams } = new URL(request.url);
+    const locationId = searchParams.get('locationId');
+    const includeInactive = searchParams.get('includeInactive') === 'true';
+
+    // Build where clause based on role and filters
+    const whereClause: any = {};
+    
+    // Only show active employees by default
+    if (!includeInactive) {
+      whereClause.isActive = true;
+    }
+    
+    // Role-based filtering
+    if (session.user.role === 'EMPLOYEE') {
+      // Employees can only see users from their own location
       whereClause.locationId = session.user.locationId;
+    } else if (session.user.role === 'MANAGER') {
+      // Managers can only see users from their location
+      whereClause.locationId = session.user.locationId;
+    } else if (session.user.role === 'ADMIN') {
+      // Admins can see all users, but can filter by location
+      if (locationId && locationId !== 'all') {
+        whereClause.locationId = locationId;
+      }
     }
 
     const employees = await prisma.user.findMany({
@@ -29,6 +50,7 @@ export async function GET() {
         email: true,
         name: true,
         phone: true,
+        role: true,
         isActive: true,
         createdAt: true,
         employeeNumber: true,
@@ -108,8 +130,9 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
 
+    // Only ADMIN can create employees (MANAGER can only edit existing employees)
     if (!session?.user || session.user.role !== 'ADMIN') {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return NextResponse.json({ error: "Unauthorized. Only administrators can create new employees." }, { status: 401 });
     }
 
     const formData = await request.formData();
@@ -118,6 +141,8 @@ export async function POST(request: NextRequest) {
     const phone = formData.get('phone') as string | null;
     const positionId = formData.get('positionId') as string;
     const locationId = formData.get('locationId') as string;
+    const role = formData.get('role') as string || 'EMPLOYEE';
+    const password = formData.get('password') as string | null;
     const employeeNumber = formData.get('employeeNumber') as string | null;
     const hireDate = formData.get('hireDate') as string | null;
     const contactInfo = formData.get('contactInfo') as string | null;
@@ -136,6 +161,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Location is required" }, { status: 400 });
     }
 
+    if (!password) {
+      return NextResponse.json({ error: "Password is required" }, { status: 400 });
+    }
+
+    if (password.length < 6) {
+      return NextResponse.json({ error: "Password must be at least 6 characters" }, { status: 400 });
+    }
+
     // Check if user already exists
     const existingUser = await prisma.user.findUnique({
       where: { email }
@@ -147,6 +180,9 @@ export async function POST(request: NextRequest) {
 
     // Generate employee number if not provided
     const finalEmployeeNumber = employeeNumber || await generateEmployeeNumber();
+
+    // Hash the password
+    const hashedPassword = await hash(password, 10);
 
     // Upload profile photo if provided
     let profilePhotoUrl: string | null = null;
@@ -173,16 +209,15 @@ export async function POST(request: NextRequest) {
         contactInfo: contactInfo || null,
         notes: notes || null,
         profilePhoto: profilePhotoUrl,
-        password: null, // Will be set when user accepts invitation
-        role: 'EMPLOYEE',
-        inviteToken: Math.random().toString(36).substring(2) + Math.random().toString(36).substring(2),
-        inviteExpires: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 days
+        password: hashedPassword,
+        role: role as any, // Set the role from form data
       },
       select: {
         id: true,
         email: true,
         name: true,
         phone: true,
+        role: true,
         employeeNumber: true,
         hireDate: true,
         profilePhoto: true,
@@ -205,7 +240,6 @@ export async function POST(request: NextRequest) {
         },
         isActive: true,
         createdAt: true,
-        inviteToken: true,
       }
     });
 

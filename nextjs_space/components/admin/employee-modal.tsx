@@ -2,10 +2,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, User, Mail, Phone, Save, Send, MapPin, Calendar, Hash, MessageSquare, Upload, Image as ImageIcon, Link as LinkIcon } from 'lucide-react';
+import { X, User, Mail, Phone, Save, Send, MapPin, Calendar, Hash, MessageSquare, Upload, Image as ImageIcon, Link as LinkIcon, Shield, Lock, Copy, UserX, Trash2, UserCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { downloadFile } from '@/lib/s3';
 import Image from 'next/image';
+import { useSession } from 'next-auth/react';
 
 interface Employee {
   id: string;
@@ -19,6 +19,8 @@ interface Employee {
   notes: string | null;
   positionId: string | null;
   locationId?: string | null;
+  role?: string;
+  isActive?: boolean;
   position?: {
     id: string;
     name: string;
@@ -52,6 +54,7 @@ interface EmployeeModalProps {
 }
 
 export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, onSuccess }: EmployeeModalProps) {
+  const { data: session } = useSession() || {};
   const [formData, setFormData] = useState({
     name: employee?.name || '',
     email: employee?.email || '',
@@ -62,6 +65,8 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
     notes: employee?.notes || '',
     positionId: employee?.positionId || '',
     locationId: employee?.locationId || '',
+    role: employee?.role || 'EMPLOYEE',
+    password: '',
     sendInvite: !employee,
   });
   
@@ -74,6 +79,7 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sendingResetLink, setSendingResetLink] = useState(false);
+  const [resetLink, setResetLink] = useState<string | null>(null);
 
   // Fetch positions, locations and load photo when modal opens
   useEffect(() => {
@@ -99,6 +105,8 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
         notes: employee.notes || '',
         positionId: employee.positionId || '',
         locationId: employee.locationId || '',
+        role: employee.role || 'EMPLOYEE',
+        password: '',
         sendInvite: false,
       });
       setProfilePhoto(null);
@@ -116,6 +124,8 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
         notes: '',
         positionId: '',
         locationId: defaultLocationId || '',
+        role: 'EMPLOYEE',
+        password: '',
         sendInvite: true,
       });
       setProfilePhoto(null);
@@ -127,8 +137,13 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
 
   const loadProfilePhoto = async (photoKey: string) => {
     try {
-      const url = await downloadFile(photoKey);
-      setCurrentPhotoUrl(url);
+      const response = await fetch(`/api/files/${encodeURIComponent(photoKey)}`);
+      if (response.ok) {
+        const data = await response.json();
+        setCurrentPhotoUrl(data.url);
+      } else {
+        console.error('Error loading profile photo');
+      }
     } catch (error) {
       console.error('Error loading profile photo:', error);
     }
@@ -203,15 +218,8 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
       const data = await response.json();
 
       if (response.ok) {
-        toast.success('Password reset link generated!', { duration: 6000 });
-        // Show the reset link for admin to share
-        toast(
-          <div className="flex flex-col gap-2">
-            <p className="font-medium">Share this link with the employee:</p>
-            <code className="text-xs bg-gray-100 p-2 rounded break-all">{data.resetLink}</code>
-          </div>,
-          { duration: 15000 }
-        );
+        setResetLink(data.resetLink);
+        toast.success('Password reset link generated!', { duration: 4000 });
       } else {
         toast.error(data.error || 'Failed to generate reset link');
       }
@@ -219,6 +227,13 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
       toast.error('Something went wrong');
     } finally {
       setSendingResetLink(false);
+    }
+  };
+
+  const handleCopyResetLink = () => {
+    if (resetLink) {
+      navigator.clipboard.writeText(resetLink);
+      toast.success('Reset link copied to clipboard!');
     }
   };
 
@@ -240,6 +255,18 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
       return;
     }
 
+    // Require password for new employees
+    if (!employee && !formData.password) {
+      toast.error('Password is required for new employees');
+      return;
+    }
+
+    // Validate password strength
+    if (!employee && formData.password && formData.password.length < 6) {
+      toast.error('Password must be at least 6 characters');
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -253,11 +280,17 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
       formDataToSend.append('phone', formData.phone);
       formDataToSend.append('positionId', formData.positionId);
       formDataToSend.append('locationId', formData.locationId);
+      formDataToSend.append('role', formData.role);
       formDataToSend.append('employeeNumber', formData.employeeNumber);
       formDataToSend.append('hireDate', formData.hireDate);
       formDataToSend.append('contactInfo', formData.contactInfo);
       formDataToSend.append('notes', formData.notes);
       formDataToSend.append('isActive', 'true');
+      
+      // Add password for new employees
+      if (!employee && formData.password) {
+        formDataToSend.append('password', formData.password);
+      }
       
       if (profilePhoto) {
         formDataToSend.append('profilePhoto', profilePhoto);
@@ -275,18 +308,10 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
       const data = await response.json();
 
       if (response.ok) {
-        toast.success(employee ? 'Employee updated successfully' : 'Employee created successfully');
-        
-        // Show invite link for new employees
-        if (!employee && data.employee?.inviteToken) {
-          const inviteLink = `${window.location.origin}/reset-password?token=${data.employee.inviteToken}`;
-          toast(
-            <div className="flex flex-col gap-2">
-              <p className="font-medium">Share this invite link with the employee:</p>
-              <code className="text-xs bg-gray-100 p-2 rounded break-all">{inviteLink}</code>
-            </div>,
-            { duration: 15000 }
-          );
+        if (employee) {
+          toast.success('Employee updated successfully');
+        } else {
+          toast.success('Employee created successfully! Password has been set.');
         }
         
         if (onSuccess) {
@@ -305,7 +330,126 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
     }
   };
 
+  const handleToggleActive = async () => {
+    if (!employee) return;
+
+    const action = employee.isActive ? 'deactivate' : 'activate';
+    const confirmMessage = employee.isActive 
+      ? `Are you sure you want to deactivate ${employee.name || employee.email}? They will not be able to login and will not appear on schedules.`
+      : `Are you sure you want to activate ${employee.name || employee.email}?`;
+
+    if (!confirm(confirmMessage)) return;
+
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/employees/${employee.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: !employee.isActive }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        toast.success(data.message || `Employee ${action}d successfully`);
+        if (onSuccess) {
+          onSuccess();
+        }
+        onClose();
+        window.location.reload();
+      } else {
+        toast.error(data.error || 'Something went wrong');
+      }
+    } catch (error) {
+      toast.error('Something went wrong');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!employee) return;
+
+    const confirmMessage = `⚠️ WARNING: Are you sure you want to PERMANENTLY DELETE ${employee.name || employee.email}?\n\nThis will:\n- Delete the employee from the database\n- Delete all their shifts\n- Delete all their time-off requests\n- Delete their profile photo\n\nThis action CANNOT be undone!`;
+
+    if (!confirm(confirmMessage)) return;
+
+    // Double confirmation for safety
+    const doubleConfirm = prompt(`Type "DELETE" in capital letters to confirm permanent deletion of ${employee.name || employee.email}:`);
+    if (doubleConfirm !== 'DELETE') {
+      toast.error('Deletion cancelled');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/employees/${employee.id}`, {
+        method: 'DELETE',
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        toast.success(data.message || 'Employee deleted successfully');
+        if (onSuccess) {
+          onSuccess();
+        }
+        onClose();
+        window.location.reload();
+      } else {
+        toast.error(data.error || 'Something went wrong');
+      }
+    } catch (error) {
+      toast.error('Something went wrong');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (!isOpen) return null;
+
+  // Check if MANAGER is trying to create a new employee
+  const isManager = session?.user?.role === 'MANAGER';
+  const isCreatingNew = !employee;
+  
+  if (isManager && isCreatingNew) {
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-semibold text-gray-900">Access Restricted</h2>
+            <button
+              onClick={onClose}
+              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="space-y-4">
+            <div className="p-4 bg-yellow-50 rounded-lg border border-yellow-200">
+              <p className="text-sm text-gray-700">
+                <strong>Team Leads cannot create new employees.</strong>
+              </p>
+              <p className="text-sm text-gray-600 mt-2">
+                Only Administrators can create new employee accounts. As a Team Lead, you can:
+              </p>
+              <ul className="text-sm text-gray-600 mt-2 ml-4 list-disc space-y-1">
+                <li>Edit existing employee information</li>
+                <li>Generate password reset links for employees</li>
+                <li>Manage schedules for your location</li>
+              </ul>
+            </div>
+            <button
+              onClick={onClose}
+              className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
@@ -448,6 +592,61 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
             </div>
           </div>
 
+          {/* Role and Password (for new employees) */}
+          <div className="p-4 bg-blue-50 rounded-lg border border-blue-200 space-y-4">
+            <h3 className="text-sm font-medium text-blue-800 flex items-center gap-2">
+              <Shield className="w-4 h-4" />
+              Access & Security
+            </h3>
+            
+            <div className="grid grid-cols-2 gap-4">
+              {/* Role */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">
+                  <Shield className="w-4 h-4 inline mr-1" />
+                  User Role *
+                </label>
+                <select
+                  value={formData.role}
+                  onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  required
+                >
+                  <option value="EMPLOYEE">Employee</option>
+                  <option value="MANAGER">Team Lead</option>
+                  <option value="ADMIN">Administrator</option>
+                </select>
+                <p className="text-xs text-gray-500 mt-1">
+                  {formData.role === 'EMPLOYEE' && 'View schedules, make time-off requests'}
+                  {formData.role === 'MANAGER' && 'Create/modify schedules, approve requests'}
+                  {formData.role === 'ADMIN' && 'Full access, override everything'}
+                </p>
+              </div>
+
+              {/* Password (only for new employees) */}
+              {!employee && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">
+                    <Lock className="w-4 h-4 inline mr-1" />
+                    Initial Password *
+                  </label>
+                  <input
+                    type="password"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="Min. 6 characters"
+                    required
+                    minLength={6}
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    User can change password later
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+
           {/* Location */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -536,7 +735,7 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
 
           {/* Password Reset (for existing employees only) */}
           {employee && (
-            <div className="p-4 bg-yellow-50 rounded-lg border border-yellow-200">
+            <div className="p-4 bg-yellow-50 rounded-lg border border-yellow-200 space-y-3">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-medium text-yellow-800 mb-1">Password Reset</h3>
@@ -563,6 +762,75 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
                   )}
                 </button>
               </div>
+              
+              {/* Show generated link */}
+              {resetLink && (
+                <div className="flex items-center gap-2 p-3 bg-white rounded-lg border border-yellow-300">
+                  <code className="flex-1 text-xs text-gray-700 break-all">
+                    {resetLink}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={handleCopyResetLink}
+                    className="px-3 py-1.5 bg-yellow-600 hover:bg-yellow-700 text-white rounded-lg transition-colors flex items-center gap-1 text-xs whitespace-nowrap"
+                  >
+                    <Copy className="w-3 h-3" />
+                    Copy
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Employee Management Actions - Only for existing employees */}
+          {employee && (
+            <div className="space-y-3 pt-4 border-t border-gray-200">
+              <h3 className="text-sm font-semibold text-gray-700">Employee Management</h3>
+              <div className="flex gap-3">
+                {/* Deactivate/Activate Button - visible to MANAGER and ADMIN */}
+                {(session?.user?.role === 'ADMIN' || session?.user?.role === 'MANAGER') && (
+                  <button
+                    type="button"
+                    onClick={handleToggleActive}
+                    disabled={saving}
+                    className={`flex-1 px-4 py-2 rounded-lg transition-colors flex items-center justify-center gap-2 ${
+                      employee.isActive
+                        ? 'bg-orange-600 hover:bg-orange-700 text-white'
+                        : 'bg-green-600 hover:bg-green-700 text-white'
+                    } disabled:opacity-50`}
+                  >
+                    {employee.isActive ? (
+                      <>
+                        <UserX className="w-4 h-4" />
+                        Deactivate Employee
+                      </>
+                    ) : (
+                      <>
+                        <UserCheck className="w-4 h-4" />
+                        Activate Employee
+                      </>
+                    )}
+                  </button>
+                )}
+
+                {/* Delete Button - only visible to ADMIN */}
+                {session?.user?.role === 'ADMIN' && (
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    disabled={saving}
+                    className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Delete Permanently
+                  </button>
+                )}
+              </div>
+              {!employee.isActive && (
+                <p className="text-sm text-orange-600 bg-orange-50 p-2 rounded">
+                  ⚠️ This employee is currently deactivated and cannot login or appear on schedules.
+                </p>
+              )}
             </div>
           )}
 

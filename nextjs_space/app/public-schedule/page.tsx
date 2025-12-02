@@ -24,13 +24,21 @@ interface Shift {
   color: string;
   totalHours?: number;
   status: 'DRAFT' | 'PUBLISHED';
+  templateName?: string | null;
   employee: {
     name: string;
     employeeNumber?: string;
+    location?: {
+      name: string;
+    };
   };
   position: {
     name: string;
     color: string;
+  };
+  location?: {
+    id: string;
+    name: string;
   };
 }
 
@@ -52,7 +60,7 @@ export default function PublicSchedulePage() {
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [loading, setLoading] = useState(false);
-  const [employees, setEmployees] = useState<{ id: string; name: string; employeeNumber?: string }[]>([]);
+  const [employees, setEmployees] = useState<{ id: string; name: string; employeeNumber?: string; location?: { name: string } }[]>([]);
   const [viewAllLocations, setViewAllLocations] = useState(false);
 
   // Load locations on mount
@@ -106,7 +114,7 @@ export default function PublicSchedulePage() {
         const publishedShifts = shiftsData.filter((s: Shift) => s.employee && s.status === 'PUBLISHED');
         setShifts(publishedShifts);
 
-        // Extract unique employees
+        // Extract unique employees with location info
         const uniqueEmployees = Array.from(
           new Map(
             publishedShifts.map((s: Shift) => [
@@ -114,11 +122,12 @@ export default function PublicSchedulePage() {
               { 
                 id: s.employee.name, 
                 name: s.employee.name,
-                employeeNumber: s.employee.employeeNumber
+                employeeNumber: s.employee.employeeNumber,
+                location: s.employee.location
               }
             ])
           ).values()
-        ) as { id: string; name: string; employeeNumber?: string }[];
+        ) as any[];
         setEmployees(uniqueEmployees);
 
         // Check if any schedules are published
@@ -165,19 +174,42 @@ export default function PublicSchedulePage() {
   const payPeriodDates = getPayPeriodDates(currentPayPeriodStart);
   const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+  // Group employees by location when viewing all locations
+  const groupedEmployees = () => {
+    if (!viewAllLocations || !employees.length) {
+      return [{ locationName: null, employees }];
+    }
+
+    const groups = employees.reduce((acc, emp) => {
+      const locationName = emp.location?.name || 'Unknown Location';
+      if (!acc[locationName]) {
+        acc[locationName] = [];
+      }
+      acc[locationName].push(emp);
+      return acc;
+    }, {} as Record<string, typeof employees>);
+
+    return Object.entries(groups).map(([locationName, emps]) => ({
+      locationName,
+      employees: emps
+    })).sort((a, b) => a.locationName.localeCompare(b.locationName));
+  };
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
+    <div className="min-h-screen bg-background">
       {/* Header */}
-      <div className="bg-white/80 backdrop-blur-sm border-b border-gray-200 sticky top-0 z-10">
+      <div className="neu-card border-b border-border/50 sticky top-0 z-10">
         <div className="w-full px-6 sm:px-8 lg:px-12 py-8">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-5xl font-bold text-gray-900 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+              <h1 className="text-5xl font-bold text-foreground mb-2">
                 Published CBI schedules For IT OPS
               </h1>
-              <p className="text-lg text-gray-600 mt-3">View current work schedules by location</p>
+              <p className="text-lg text-muted-foreground">View current work schedules by location</p>
             </div>
-            <Calendar className="h-12 w-12 text-primary" />
+            <div className="neu-pressed p-4 rounded-xl">
+              <Calendar className="h-12 w-12 text-primary" />
+            </div>
           </div>
         </div>
       </div>
@@ -275,72 +307,94 @@ export default function PublicSchedulePage() {
                 </div>
               </Card>
             ) : (
-              <Card className="p-8 neu-card">
-                <div className="w-full overflow-x-auto lg:overflow-x-visible">
-                  {/* Table Header */}
-                  <div className="grid gap-1.5 mb-5" style={{ gridTemplateColumns: '240px repeat(14, minmax(102px, 1fr))' }}>
-                    <div className="font-semibold text-gray-700 p-4 sticky left-0 bg-white z-10">
-                      <User className="h-6 w-6 inline mr-2" />
-                      <span className="text-base">Employee</span>
-                    </div>
-                    {payPeriodDates.map((date, index) => (
-                      <div key={index} className="font-semibold text-gray-700 p-3 text-center text-sm">
-                        <div>{daysOfWeek[date.getDay()]}</div>
-                        <div className="text-xs text-gray-500 font-normal mt-1">
-                          {date.getMonth() + 1}/{date.getDate()}
+              <div className="space-y-8">
+                {groupedEmployees().map((group, groupIndex) => (
+                  <Card key={groupIndex} className="p-8 neu-card">
+                    {/* Location Header (only show when viewing all locations) */}
+                    {group.locationName && (
+                      <div className="mb-6 pb-4 border-b border-border/50">
+                        <div className="flex items-center gap-3">
+                          <div className="neu-pressed p-3 rounded-lg">
+                            <MapPin className="h-6 w-6 text-primary" />
+                          </div>
+                          <h2 className="text-2xl font-bold text-foreground">{group.locationName}</h2>
                         </div>
                       </div>
-                    ))}
-                  </div>
+                    )}
 
-                  {/* Employee Rows */}
-                  {employees.map((employee) => (
-                    <div
-                      key={employee.id}
-                      className="grid gap-1.5 mb-4 border-b border-gray-200 last:border-0 pb-4"
-                      style={{ gridTemplateColumns: '240px repeat(14, minmax(102px, 1fr))' }}
-                    >
-                      <div className="p-4 sticky left-0 bg-white z-10">
-                        <div className="font-medium text-gray-900 text-base">{employee.name}</div>
-                        {employee.employeeNumber && (
-                          <div className="text-sm text-gray-500 mt-1">#{employee.employeeNumber}</div>
-                        )}
-                      </div>
-                      {payPeriodDates.map((date, dayIndex) => {
-                        const dayShifts = getShiftsForEmployeeAndDay(employee.name, date);
-                        return (
-                          <div key={dayIndex} className="p-1.5 min-h-[68px]">
-                            {dayShifts.map((shift) => (
-                              <div
-                                key={shift.id}
-                                className="mb-1.5 p-2 rounded text-sm"
-                                style={{
-                                  backgroundColor: shift.color + '20',
-                                  borderLeft: `3px solid ${shift.color}`,
-                                }}
-                              >
-                                <div className="font-semibold truncate mb-1" style={{ color: shift.color }}>
-                                  {shift.position.name}
-                                </div>
-                                <div className="flex items-center gap-1 text-gray-700">
-                                  <Clock className="h-3.5 w-3.5 flex-shrink-0" />
-                                  <span className="text-xs font-medium whitespace-nowrap">
-                                    {shift.startTime.slice(0, 5)} - {shift.endTime.slice(0, 5)}
-                                  </span>
-                                </div>
-                              </div>
-                            ))}
+                    <div className="w-full overflow-x-auto neu-scrollbar">
+                      {/* Table Header */}
+                      <div className="grid gap-1.5 mb-5" style={{ gridTemplateColumns: '240px repeat(14, minmax(102px, 1fr))' }}>
+                        <div className="font-semibold text-foreground p-4 sticky left-0 bg-background z-10">
+                          <User className="h-6 w-6 inline mr-2" />
+                          <span className="text-base">Employee</span>
+                        </div>
+                        {payPeriodDates.map((date, index) => (
+                          <div key={index} className="font-semibold text-foreground p-3 text-center text-sm">
+                            <div>{daysOfWeek[date.getDay()]}</div>
+                            <div className="text-xs text-muted-foreground font-normal mt-1">
+                              {date.getMonth() + 1}/{date.getDate()}
+                            </div>
                           </div>
-                        );
-                      })}
+                        ))}
+                      </div>
+
+                      {/* Employee Rows */}
+                      {group.employees.map((employee) => (
+                        <div
+                          key={employee.id}
+                          className="grid gap-1.5 mb-4 border-b border-border/50 last:border-0 pb-4"
+                          style={{ gridTemplateColumns: '240px repeat(14, minmax(102px, 1fr))' }}
+                        >
+                          <div className="p-4 sticky left-0 bg-background z-10">
+                            <div className="font-medium text-foreground text-base">{employee.name}</div>
+                            {employee.employeeNumber && (
+                              <div className="text-sm text-muted-foreground mt-1">#{employee.employeeNumber}</div>
+                            )}
+                            {employee.location && (
+                              <div className="text-xs text-muted-foreground mt-1 flex items-center gap-1">
+                                <MapPin className="h-3 w-3" />
+                                {employee.location.name}
+                              </div>
+                            )}
+                          </div>
+                          {payPeriodDates.map((date, dayIndex) => {
+                            const dayShifts = getShiftsForEmployeeAndDay(employee.name, date);
+                            return (
+                              <div key={dayIndex} className="p-1.5 min-h-[68px]">
+                                {dayShifts.map((shift) => (
+                                  <div
+                                    key={shift.id}
+                                    className="mb-1.5 p-2 rounded-lg neu-flat text-sm"
+                                    style={{
+                                      backgroundColor: shift.color + '15',
+                                      borderLeft: `4px solid ${shift.color}`,
+                                    }}
+                                  >
+                                    <div className="font-semibold truncate mb-1" style={{ color: shift.color }}>
+                                      {shift.templateName || 'Manually'}
+                                    </div>
+                                    <div className="flex items-center gap-1 text-foreground/70">
+                                      <Clock className="h-3.5 w-3.5 flex-shrink-0" />
+                                      <span className="text-xs font-medium whitespace-nowrap">
+                                        {shift.startTime.slice(0, 5)} - {shift.endTime.slice(0, 5)}
+                                      </span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              </Card>
+                  </Card>
+                ))}
+              </div>
             )}
 
             {shifts.length > 0 && (
-              <div className="mt-6 text-center text-base text-gray-600">
+              <div className="mt-6 text-center text-base text-muted-foreground">
                 Showing {shifts.length} published shift(s) for {viewAllLocations ? 'all locations' : 'selected location'}
               </div>
             )}

@@ -86,7 +86,13 @@ export async function GET(request: NextRequest) {
     }
 
     const shifts = await prisma.shift.findMany({
-      where: whereConditions,
+      where: {
+        ...whereConditions,
+        // Only show shifts for active employees
+        employee: {
+          isActive: true
+        }
+      },
       select: {
         id: true,
         date: true,
@@ -106,6 +112,13 @@ export async function GET(request: NextRequest) {
             name: true,
             email: true,
             employeeNumber: true,
+            isActive: true,
+            location: {
+              select: {
+                id: true,
+                name: true,
+              }
+            },
             position: {
               select: {
                 id: true,

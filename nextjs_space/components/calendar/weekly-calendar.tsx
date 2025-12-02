@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Edit, Trash2, Clock, User, Calendar as CalendarIcon, Copy } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Edit, Trash2, Clock, User, Calendar as CalendarIcon, Copy, MapPin } from 'lucide-react';
 import { formatDate, getWeekDates, formatTime, getPayPeriodWeekLabel, getPayPeriodDates, getMonthWeeks } from '@/lib/utils';
 import { useSession } from 'next-auth/react';
 import toast from 'react-hot-toast';
@@ -81,6 +81,8 @@ export function WeeklyCalendar({
   const copyPickerRef = useRef<HTMLDivElement>(null);
 
   const isAdmin = session?.user?.role === 'ADMIN';
+  const isManager = session?.user?.role === 'MANAGER';
+  const canManageSchedules = isAdmin || isManager;
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -110,7 +112,7 @@ export function WeeklyCalendar({
     // Determine the location to fetch shifts for
     // For admins: use selectedLocationId
     // For employees: use selectedLocationId if provided, otherwise their own locationId
-    const locationToFetch = isAdmin ? selectedLocationId : (selectedLocationId || session?.user?.locationId);
+    const locationToFetch = canManageSchedules ? selectedLocationId : (selectedLocationId || session?.user?.locationId);
     
     if (!locationToFetch) return;
     
@@ -130,11 +132,11 @@ export function WeeklyCalendar({
       }
 
       // If showing coworkers, don't filter by employeeId (show all at location)
-      // Otherwise, filter by selectedEmployeeId for admins, or session user for employees
+      // Otherwise, filter by selectedEmployeeId for admins/managers, or session user for employees
       if (!showCoworkers) {
         if (selectedEmployeeId) {
           params.append('employeeId', selectedEmployeeId);
-        } else if (!isAdmin && session?.user?.id) {
+        } else if (!canManageSchedules && session?.user?.id) {
           // For employees, show only their own shifts when not viewing coworkers
           params.append('employeeId', session.user.id);
         }
@@ -154,13 +156,13 @@ export function WeeklyCalendar({
   };
 
   const fetchEmployees = async () => {
-    // Fetch employees for admins or when showCoworkers is enabled
-    if (!isAdmin && !showCoworkers) return;
+    // Fetch employees for admins/managers or when showCoworkers is enabled
+    if (!canManageSchedules && !showCoworkers) return;
 
     // Determine the location to fetch employees for
-    // For admins: use selectedLocationId
+    // For admins/managers: use selectedLocationId
     // For employees: use selectedLocationId if provided, otherwise their own locationId
-    const locationToFetch = isAdmin ? selectedLocationId : (selectedLocationId || session?.user?.locationId);
+    const locationToFetch = canManageSchedules ? selectedLocationId : (selectedLocationId || session?.user?.locationId);
     
     if (!locationToFetch) return;
 
@@ -184,11 +186,11 @@ export function WeeklyCalendar({
   };
 
   const fetchScheduleStatus = async () => {
-    // For admins, require a specific location selection
-    if (isAdmin && (!selectedLocationId || selectedLocationId === 'all')) return;
+    // For admins/managers, require a specific location selection
+    if (canManageSchedules && (!selectedLocationId || selectedLocationId === 'all')) return;
     
     // For employees, use their location from session
-    const locationToCheck = isAdmin ? selectedLocationId : session?.user?.locationId;
+    const locationToCheck = canManageSchedules ? selectedLocationId : session?.user?.locationId;
     if (!locationToCheck) return;
 
     try {
@@ -215,7 +217,7 @@ export function WeeklyCalendar({
 
   const fetchTimeOffRequests = async () => {
     // Only fetch for admins and managers
-    if (!isAdmin || !selectedLocationId) return;
+    if (!canManageSchedules || !selectedLocationId) return;
 
     try {
       const startDate = datesToShow[0];
@@ -256,13 +258,13 @@ export function WeeklyCalendar({
     };
 
     // For employees, they can use their session location even without selectedLocationId
-    // For admins, they must explicitly select a location
-    const hasLocation = selectedLocationId || (!isAdmin && session?.user?.locationId);
+    // For admins/managers, they must explicitly select a location
+    const hasLocation = selectedLocationId || (!canManageSchedules && session?.user?.locationId);
     
     if (hasLocation) {
       loadData();
-    } else if (isAdmin) {
-      // Only clear data for admins without a location selected
+    } else if (canManageSchedules) {
+      // Only clear data for admins/managers without a location selected
       setLoading(false);
       setShifts([]);
       setEmployees([]);
@@ -494,7 +496,7 @@ export function WeeklyCalendar({
       return employees?.filter(emp => emp.id === selectedEmployeeId) || [];
     }
     
-    if (isAdmin) {
+    if (canManageSchedules) {
       return employees || [];
     }
     
@@ -510,6 +512,29 @@ export function WeeklyCalendar({
       name: session?.user?.name,
       email: session?.user?.email,
     }];
+  };
+
+  const groupEmployeesByLocation = () => {
+    const employeesToShow = getEmployeesToShow();
+    if (!employeesToShow) return {};
+    
+    // Group employees by location
+    const grouped = employeesToShow.reduce((acc: any, emp: any) => {
+      const locationName = emp?.location?.name || 'No Location';
+      if (!acc[locationName]) {
+        acc[locationName] = [];
+      }
+      acc[locationName].push(emp);
+      return acc;
+    }, {});
+    
+    // Sort locations alphabetically
+    return Object.keys(grouped)
+      .sort()
+      .reduce((acc: any, key: string) => {
+        acc[key] = grouped[key];
+        return acc;
+      }, {});
   };
 
   const calculateWeeklyHours = (employeeId: string) => {
@@ -732,7 +757,7 @@ export function WeeklyCalendar({
             </div>
           </div>
 
-          {isAdmin && (
+          {canManageSchedules && (
             <div className="flex gap-3 flex-wrap">
               <button
                 onClick={() => {
@@ -863,7 +888,7 @@ export function WeeklyCalendar({
       </div>
 
       {/* Shift Bank - Unassigned and Available Shifts */}
-      {isAdmin && (
+      {canManageSchedules && (
         <div className="p-4 border-b border-border/50 bg-muted/30">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Unassigned Shifts */}
@@ -878,7 +903,7 @@ export function WeeklyCalendar({
               </div>
               <div 
                 className="min-h-[80px] max-h-[200px] overflow-y-auto neu-scrollbar space-y-2 p-2 neu-pressed rounded-lg"
-                onDragOver={isAdmin ? handleDragOver : undefined}
+                onDragOver={canManageSchedules ? handleDragOver : undefined}
                 onDrop={(e) => {
                   e.preventDefault();
                   if (draggedShift) {
@@ -936,7 +961,7 @@ export function WeeklyCalendar({
               </div>
               <div 
                 className="min-h-[80px] max-h-[200px] overflow-y-auto neu-scrollbar space-y-2 p-2 neu-pressed rounded-lg"
-                onDragOver={isAdmin ? handleDragOver : undefined}
+                onDragOver={canManageSchedules ? handleDragOver : undefined}
                 onDrop={(e) => {
                   e.preventDefault();
                   if (draggedShift) {
@@ -987,7 +1012,7 @@ export function WeeklyCalendar({
 
       {/* Calendar Grid */}
       <div className="overflow-x-auto neu-scrollbar">
-        <div className="min-w-full">
+        <div className={viewRange === 'payPeriod' ? 'min-w-[1800px]' : viewRange === 'month' ? 'min-w-[2400px]' : 'min-w-[1200px]'}>
           {viewRange === 'week' && (
             <>
               {/* Single Week View */}
@@ -1008,8 +1033,30 @@ export function WeeklyCalendar({
                 ))}
               </div>
 
-              {/* Employee Rows */}
-              {getEmployeesToShow()?.map((employee) => (
+              {/* Employee Rows - Grouped by Location */}
+              {(() => {
+                const groupedEmployees = groupEmployeesByLocation();
+                const locations = Object.keys(groupedEmployees);
+                const shouldShowGroups = locations.length > 1; // Show groups if multiple locations
+
+                return locations.map((locationName, locationIndex) => (
+                  <div key={locationName}>
+                    {/* Location Group Header */}
+                    {shouldShowGroups && (
+                      <div className="grid border-b border-border/50 bg-blue-50" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
+                        <div className="p-3 border-r border-border/50 neu-flat flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-blue-600" />
+                          <span className="text-sm font-bold text-blue-700">{locationName}</span>
+                          <span className="text-xs text-blue-600 ml-auto">({groupedEmployees[locationName].length} employees)</span>
+                        </div>
+                        {datesToShow?.map((_, idx) => (
+                          <div key={idx} className="border-r border-border/50 last:border-r-0" />
+                        ))}
+                      </div>
+                    )}
+                    
+                    {/* Employee Rows for this Location */}
+                    {groupedEmployees[locationName].map((employee: any) => (
                 <div key={employee?.id} className="grid border-b border-border/50 min-h-[100px]" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
                   {/* Employee Name Box */}
                   <div className="p-4 border-r border-border/50 neu-pressed flex items-center justify-between gap-3">
@@ -1017,6 +1064,12 @@ export function WeeklyCalendar({
                       <div className="text-base font-semibold text-foreground truncate">
                         {employee?.name}
                       </div>
+                      {employee?.location && (
+                        <div className="text-xs text-blue-600 font-medium truncate mt-0.5 flex items-center gap-1">
+                          <MapPin className="w-3 h-3 inline" />
+                          {employee.location.name}
+                        </div>
+                      )}
                       <div className="text-xs text-muted-foreground truncate mt-1">
                         {employee?.email}
                       </div>
@@ -1044,15 +1097,15 @@ export function WeeklyCalendar({
                       key={dayIndex}
                       className="p-2 border-r border-border/50 last:border-r-0 min-h-[100px] relative group cursor-pointer neu-calendar-cell hover:shadow-inner transition-all"
                       onClick={() => {
-                        if (isAdmin && onShiftCreate && !bulkActionMode) {
+                        if (canManageSchedules && onShiftCreate && !bulkActionMode) {
                           onShiftCreate(date, employee?.id);
                         }
                       }}
-                      onDragOver={isAdmin ? handleDragOver : undefined}
-                      onDrop={isAdmin ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
+                      onDragOver={canManageSchedules ? handleDragOver : undefined}
+                      onDrop={canManageSchedules ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
                     >
                       {/* Add Shift Button (Admin Only) */}
-                      {isAdmin && (
+                      {canManageSchedules && (
                         <button className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 neu-button p-1.5 text-muted-foreground hover:text-primary transition-all">
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -1062,8 +1115,8 @@ export function WeeklyCalendar({
                       {getShiftsForDateAndEmployee(date, employee?.id || '')?.map((shift) => (
                         <div
                           key={shift?.id}
-                          draggable={isAdmin && !bulkActionMode}
-                          onDragStart={(e) => isAdmin && !bulkActionMode && handleDragStart(e, shift)}
+                          draggable={canManageSchedules && !bulkActionMode}
+                          onDragStart={(e) => canManageSchedules && !bulkActionMode && handleDragStart(e, shift)}
                           className={`mb-2 px-4 py-3 text-white cursor-pointer relative group/shift neu-shift-card ${
                             selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
                           }`}
@@ -1073,16 +1126,16 @@ export function WeeklyCalendar({
                           }}
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (bulkActionMode && isAdmin) {
+                            if (bulkActionMode && canManageSchedules) {
                               toggleShiftSelection(shift?.id);
-                            } else if (isAdmin && onShiftEdit) {
+                            } else if (canManageSchedules && onShiftEdit) {
                               onShiftEdit(shift);
                             }
                           }}
                         >
                           <div className="flex items-center justify-between gap-3">
                             <div className="flex items-center gap-3 flex-1">
-                              {bulkActionMode && isAdmin && (
+                              {bulkActionMode && canManageSchedules && (
                                 <input
                                   type="checkbox"
                                   checked={selectedShifts.has(shift?.id)}
@@ -1103,7 +1156,7 @@ export function WeeklyCalendar({
                                 </div>
                               </div>
                             </div>
-                            {isAdmin && !bulkActionMode && (
+                            {canManageSchedules && !bulkActionMode && (
                               <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1.5 transition-opacity shrink-0">
                                 <button
                                   onClick={(e) => {
@@ -1138,7 +1191,7 @@ export function WeeklyCalendar({
                       ))}
                       
                       {/* Time Off Requests (Admin/Manager Only) */}
-                      {isAdmin && getTimeOffForDateAndEmployee(date, employee?.id || '')?.map((request) => (
+                      {canManageSchedules && getTimeOffForDateAndEmployee(date, employee?.id || '')?.map((request) => (
                         <div
                           key={request.id}
                           className="mb-2 px-4 py-3 bg-orange-100 border-2 border-orange-300 rounded-lg cursor-pointer hover:bg-orange-200 transition-colors"
@@ -1168,6 +1221,9 @@ export function WeeklyCalendar({
                   ))}
                 </div>
               ))}
+                  </div>
+                ));
+              })()}
             </>
           )}
 
@@ -1203,6 +1259,12 @@ export function WeeklyCalendar({
                       <div className="text-base font-semibold text-foreground truncate">
                         {employee?.name}
                       </div>
+                      {employee?.location && (
+                        <div className="text-xs text-blue-600 font-medium truncate mt-0.5 flex items-center gap-1">
+                          <MapPin className="w-3 h-3 inline" />
+                          {employee.location.name}
+                        </div>
+                      )}
                       <div className="text-xs text-muted-foreground truncate mt-1">
                         {employee?.email}
                       </div>
@@ -1232,15 +1294,15 @@ export function WeeklyCalendar({
                         dayIndex === 6 ? 'border-r-2 border-r-primary/30' : ''
                       }`}
                       onClick={() => {
-                        if (isAdmin && onShiftCreate && !bulkActionMode) {
+                        if (canManageSchedules && onShiftCreate && !bulkActionMode) {
                           onShiftCreate(date, employee?.id);
                         }
                       }}
-                      onDragOver={isAdmin ? handleDragOver : undefined}
-                      onDrop={isAdmin ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
+                      onDragOver={canManageSchedules ? handleDragOver : undefined}
+                      onDrop={canManageSchedules ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
                     >
                       {/* Add Shift Button (Admin Only) */}
-                      {isAdmin && (
+                      {canManageSchedules && (
                         <button className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 neu-button p-1.5 text-muted-foreground hover:text-primary transition-all">
                           <Plus className="w-3.5 h-3.5" />
                         </button>
@@ -1250,8 +1312,8 @@ export function WeeklyCalendar({
                       {getShiftsForDateAndEmployee(date, employee?.id || '')?.map((shift) => (
                         <div
                           key={shift?.id}
-                          draggable={isAdmin && !bulkActionMode}
-                          onDragStart={(e) => isAdmin && !bulkActionMode && handleDragStart(e, shift)}
+                          draggable={canManageSchedules && !bulkActionMode}
+                          onDragStart={(e) => canManageSchedules && !bulkActionMode && handleDragStart(e, shift)}
                           className={`mb-2 px-3 py-2 text-white cursor-pointer relative group/shift neu-shift-card ${
                             selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
                           }`}
@@ -1261,15 +1323,15 @@ export function WeeklyCalendar({
                           }}
                           onClick={(e) => {
                             e.stopPropagation();
-                            if (bulkActionMode && isAdmin) {
+                            if (bulkActionMode && canManageSchedules) {
                               toggleShiftSelection(shift?.id);
-                            } else if (isAdmin && onShiftEdit) {
+                            } else if (canManageSchedules && onShiftEdit) {
                               onShiftEdit(shift);
                             }
                           }}
                         >
                           <div className="flex flex-col gap-1">
-                            {bulkActionMode && isAdmin && (
+                            {bulkActionMode && canManageSchedules && (
                               <input
                                 type="checkbox"
                                 checked={selectedShifts.has(shift?.id)}
@@ -1284,7 +1346,7 @@ export function WeeklyCalendar({
                             <div className="text-xs opacity-90">
                               {shift?.templateName || 'Manual'}
                             </div>
-                            {isAdmin && !bulkActionMode && (
+                            {canManageSchedules && !bulkActionMode && (
                               <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1 mt-1 transition-opacity">
                                 <button
                                   onClick={(e) => {
@@ -1357,6 +1419,12 @@ export function WeeklyCalendar({
                             <div className="text-base font-semibold text-foreground truncate">
                               {employee?.name}
                             </div>
+                            {employee?.location && (
+                              <div className="text-xs text-blue-600 font-medium truncate mt-0.5 flex items-center gap-1">
+                                <MapPin className="w-3 h-3 inline" />
+                                {employee.location.name}
+                              </div>
+                            )}
                             <div className="text-xs text-muted-foreground truncate mt-1">
                               {employee?.email}
                             </div>
@@ -1380,15 +1448,15 @@ export function WeeklyCalendar({
                             key={dayIndex}
                             className="p-2 border-r border-border/50 last:border-r-0 min-h-[100px] relative group cursor-pointer neu-calendar-cell hover:shadow-inner transition-all"
                             onClick={() => {
-                              if (isAdmin && onShiftCreate && !bulkActionMode) {
+                              if (canManageSchedules && onShiftCreate && !bulkActionMode) {
                                 onShiftCreate(date, employee?.id);
                               }
                             }}
-                            onDragOver={isAdmin ? handleDragOver : undefined}
-                            onDrop={isAdmin ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
+                            onDragOver={canManageSchedules ? handleDragOver : undefined}
+                            onDrop={canManageSchedules ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
                           >
                             {/* Add Shift Button (Admin Only) */}
-                            {isAdmin && (
+                            {canManageSchedules && (
                               <button className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 neu-button p-1.5 text-muted-foreground hover:text-primary transition-all">
                                 <Plus className="w-3.5 h-3.5" />
                               </button>
@@ -1398,8 +1466,8 @@ export function WeeklyCalendar({
                             {getShiftsForDateAndEmployee(date, employee?.id || '')?.map((shift) => (
                               <div
                                 key={shift?.id}
-                                draggable={isAdmin && !bulkActionMode}
-                                onDragStart={(e) => isAdmin && !bulkActionMode && handleDragStart(e, shift)}
+                                draggable={canManageSchedules && !bulkActionMode}
+                                onDragStart={(e) => canManageSchedules && !bulkActionMode && handleDragStart(e, shift)}
                                 className={`mb-2 px-3 py-2 text-white cursor-pointer relative group/shift neu-shift-card ${
                                   selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
                                 }`}
@@ -1409,15 +1477,15 @@ export function WeeklyCalendar({
                                 }}
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  if (bulkActionMode && isAdmin) {
+                                  if (bulkActionMode && canManageSchedules) {
                                     toggleShiftSelection(shift?.id);
-                                  } else if (isAdmin && onShiftEdit) {
+                                  } else if (canManageSchedules && onShiftEdit) {
                                     onShiftEdit(shift);
                                   }
                                 }}
                               >
                                 <div className="flex flex-col gap-1">
-                                  {bulkActionMode && isAdmin && (
+                                  {bulkActionMode && canManageSchedules && (
                                     <input
                                       type="checkbox"
                                       checked={selectedShifts.has(shift?.id)}
@@ -1432,7 +1500,7 @@ export function WeeklyCalendar({
                                   <div className="text-xs opacity-90">
                                     {shift?.templateName || 'Manual'}
                                   </div>
-                                  {isAdmin && !bulkActionMode && (
+                                  {canManageSchedules && !bulkActionMode && (
                                     <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1 mt-1 transition-opacity">
                                       <button
                                         onClick={(e) => {
