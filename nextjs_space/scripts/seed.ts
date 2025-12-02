@@ -344,7 +344,11 @@ async function main() {
     },
   });
 
-  // Create schedule entries for current week (one per location with shifts)
+  // Create schedule entries for current pay period (both weeks, per location with shifts)
+  const secondWeekSunday = new Date(sunday);
+  secondWeekSunday.setDate(secondWeekSunday.getDate() + 7);
+
+  // Port Saint Lucie - First week
   await prisma.schedule.upsert({
     where: { 
       weekStart_locationId: {
@@ -362,6 +366,25 @@ async function main() {
     },
   });
 
+  // Port Saint Lucie - Second week
+  await prisma.schedule.upsert({
+    where: { 
+      weekStart_locationId: {
+        weekStart: secondWeekSunday,
+        locationId: portStLucie.id
+      }
+    },
+    update: {},
+    create: {
+      weekStart: secondWeekSunday,
+      locationId: portStLucie.id,
+      status: 'PUBLISHED',
+      publishedAt: new Date(),
+      publishedBy: admin.id,
+    },
+  });
+
+  // Ocala - First week
   await prisma.schedule.upsert({
     where: { 
       weekStart_locationId: {
@@ -372,6 +395,24 @@ async function main() {
     update: {},
     create: {
       weekStart: sunday,
+      locationId: ocala.id,
+      status: 'PUBLISHED',
+      publishedAt: new Date(),
+      publishedBy: admin.id,
+    },
+  });
+
+  // Ocala - Second week
+  await prisma.schedule.upsert({
+    where: { 
+      weekStart_locationId: {
+        weekStart: secondWeekSunday,
+        locationId: ocala.id
+      }
+    },
+    update: {},
+    create: {
+      weekStart: secondWeekSunday,
       locationId: ocala.id,
       status: 'PUBLISHED',
       publishedAt: new Date(),

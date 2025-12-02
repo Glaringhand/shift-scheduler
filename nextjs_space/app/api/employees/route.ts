@@ -11,12 +11,19 @@ export async function GET() {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.role !== 'ADMIN') {
+    if (!session?.user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    // Employees can only see employees from their own location
+    // Admins and managers can see all employees
+    const whereClause: any = { role: 'EMPLOYEE' };
+    if (session.user.role === 'EMPLOYEE' && session.user.locationId) {
+      whereClause.locationId = session.user.locationId;
+    }
+
     const employees = await prisma.user.findMany({
-      where: { role: 'EMPLOYEE' },
+      where: whereClause,
       select: {
         id: true,
         email: true,

@@ -50,11 +50,16 @@ export async function POST(request: NextRequest) {
         data: { status: 'PUBLISHED' },
       });
 
-      // Upsert schedule record
-      const schedule = await prisma.schedule.upsert({
+      // Calculate both week start dates for the pay period
+      const firstWeekStart = new Date(periodStartDate);
+      const secondWeekStart = new Date(periodStartDate);
+      secondWeekStart.setDate(secondWeekStart.getDate() + 7);
+
+      // Upsert schedule records for BOTH weeks in the pay period
+      const schedule1 = await prisma.schedule.upsert({
         where: { 
           weekStart_locationId: {
-            weekStart: startDate,
+            weekStart: firstWeekStart,
             locationId
           }
         },
@@ -64,7 +69,28 @@ export async function POST(request: NextRequest) {
           publishedBy: session.user.id,
         },
         create: {
-          weekStart: startDate,
+          weekStart: firstWeekStart,
+          locationId,
+          status: 'PUBLISHED',
+          publishedAt: new Date(),
+          publishedBy: session.user.id,
+        },
+      });
+
+      const schedule2 = await prisma.schedule.upsert({
+        where: { 
+          weekStart_locationId: {
+            weekStart: secondWeekStart,
+            locationId
+          }
+        },
+        update: {
+          status: 'PUBLISHED',
+          publishedAt: new Date(),
+          publishedBy: session.user.id,
+        },
+        create: {
+          weekStart: secondWeekStart,
           locationId,
           status: 'PUBLISHED',
           publishedAt: new Date(),
@@ -73,8 +99,8 @@ export async function POST(request: NextRequest) {
       });
 
       return NextResponse.json({ 
-        message: "Schedule published successfully",
-        schedule 
+        message: "Schedule published successfully for entire pay period",
+        schedules: [schedule1, schedule2]
       });
 
     } else if (action === 'unpublish') {
@@ -94,11 +120,16 @@ export async function POST(request: NextRequest) {
         data: { status: 'DRAFT' },
       });
 
-      // Update schedule record
-      const schedule = await prisma.schedule.upsert({
+      // Calculate both week start dates for the pay period
+      const firstWeekStart = new Date(periodStartDate);
+      const secondWeekStart = new Date(periodStartDate);
+      secondWeekStart.setDate(secondWeekStart.getDate() + 7);
+
+      // Update schedule records for BOTH weeks in the pay period
+      const schedule1 = await prisma.schedule.upsert({
         where: { 
           weekStart_locationId: {
-            weekStart: startDate,
+            weekStart: firstWeekStart,
             locationId
           }
         },
@@ -108,15 +139,34 @@ export async function POST(request: NextRequest) {
           publishedBy: null,
         },
         create: {
-          weekStart: startDate,
+          weekStart: firstWeekStart,
+          locationId,
+          status: 'DRAFT',
+        },
+      });
+
+      const schedule2 = await prisma.schedule.upsert({
+        where: { 
+          weekStart_locationId: {
+            weekStart: secondWeekStart,
+            locationId
+          }
+        },
+        update: {
+          status: 'DRAFT',
+          publishedAt: null,
+          publishedBy: null,
+        },
+        create: {
+          weekStart: secondWeekStart,
           locationId,
           status: 'DRAFT',
         },
       });
 
       return NextResponse.json({ 
-        message: "Schedule unpublished successfully",
-        schedule 
+        message: "Schedule unpublished successfully for entire pay period",
+        schedules: [schedule1, schedule2]
       });
     }
 

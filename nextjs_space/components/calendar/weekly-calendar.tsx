@@ -255,9 +255,14 @@ export function WeeklyCalendar({
       setLoading(false);
     };
 
-    if (selectedLocationId) {
+    // For employees, they can use their session location even without selectedLocationId
+    // For admins, they must explicitly select a location
+    const hasLocation = selectedLocationId || (!isAdmin && session?.user?.locationId);
+    
+    if (hasLocation) {
       loadData();
-    } else {
+    } else if (isAdmin) {
+      // Only clear data for admins without a location selected
       setLoading(false);
       setShifts([]);
       setEmployees([]);
