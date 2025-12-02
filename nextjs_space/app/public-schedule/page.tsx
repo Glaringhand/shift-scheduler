@@ -137,17 +137,21 @@ export default function PublicSchedulePage() {
   };
 
   const handlePreviousPeriod = () => {
-    const newDate = new Date(currentPayPeriodStart);
-    newDate.setDate(newDate.getDate() - 14); // Move back by 2 weeks
-    const { periodStartDate } = getPayPeriodInfo(newDate);
-    setCurrentPayPeriodStart(periodStartDate);
+    setCurrentPayPeriodStart((prevDate) => {
+      const newDate = new Date(prevDate);
+      newDate.setDate(newDate.getDate() - 14); // Move back by 2 weeks
+      const { periodStartDate } = getPayPeriodInfo(newDate);
+      return periodStartDate;
+    });
   };
 
   const handleNextPeriod = () => {
-    const newDate = new Date(currentPayPeriodStart);
-    newDate.setDate(newDate.getDate() + 14); // Move forward by 2 weeks
-    const { periodStartDate } = getPayPeriodInfo(newDate);
-    setCurrentPayPeriodStart(periodStartDate);
+    setCurrentPayPeriodStart((prevDate) => {
+      const newDate = new Date(prevDate);
+      newDate.setDate(newDate.getDate() + 14); // Move forward by 2 weeks
+      const { periodStartDate } = getPayPeriodInfo(newDate);
+      return periodStartDate;
+    });
   };
 
   const getShiftsForEmployeeAndDay = (employeeName: string, targetDate: Date) => {
@@ -165,19 +169,21 @@ export default function PublicSchedulePage() {
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50">
       {/* Header */}
       <div className="bg-white/80 backdrop-blur-sm border-b border-gray-200 sticky top-0 z-10">
-        <div className="max-w-[100rem] mx-auto px-6 sm:px-8 lg:px-10 py-8">
+        <div className="w-full px-6 sm:px-8 lg:px-12 py-8">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-4xl font-bold text-gray-900">Published Schedules</h1>
-              <p className="text-base text-gray-600 mt-2">View current work schedules by location</p>
+              <h1 className="text-5xl font-bold text-gray-900 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+                Published CBI schedules For IT OPS
+              </h1>
+              <p className="text-lg text-gray-600 mt-3">View current work schedules by location</p>
             </div>
-            <Calendar className="h-10 w-10 text-primary" />
+            <Calendar className="h-12 w-12 text-primary" />
           </div>
         </div>
       </div>
 
-      {/* Main Content - 30% Larger */}
-      <div className="max-w-[100rem] mx-auto px-6 sm:px-8 lg:px-10 py-10">
+      {/* Main Content - Full Width */}
+      <div className="w-full px-6 sm:px-8 lg:px-12 py-10">
         {/* Location Selector */}
         <Card className="p-8 mb-8 neu-card">
           <div className="flex items-center gap-6 flex-wrap">
