@@ -107,7 +107,12 @@ export function WeeklyCalendar({
   const weekDates = getWeekDates(currentWeek); // Keep for navigation reference
 
   const fetchShifts = async () => {
-    if (!selectedLocationId) return;
+    // Determine the location to fetch shifts for
+    // For admins: use selectedLocationId
+    // For employees: use selectedLocationId if provided, otherwise their own locationId
+    const locationToFetch = isAdmin ? selectedLocationId : (selectedLocationId || session?.user?.locationId);
+    
+    if (!locationToFetch) return;
     
     try {
       // Fetch shifts for the entire date range
@@ -120,8 +125,8 @@ export function WeeklyCalendar({
       });
 
       // Only add locationId if it's not "all"
-      if (selectedLocationId !== 'all') {
-        params.append('locationId', selectedLocationId);
+      if (locationToFetch !== 'all') {
+        params.append('locationId', locationToFetch);
       }
 
       // If showing coworkers, don't filter by employeeId (show all at location)
@@ -150,7 +155,14 @@ export function WeeklyCalendar({
 
   const fetchEmployees = async () => {
     // Fetch employees for admins or when showCoworkers is enabled
-    if (!selectedLocationId || (!isAdmin && !showCoworkers)) return;
+    if (!isAdmin && !showCoworkers) return;
+
+    // Determine the location to fetch employees for
+    // For admins: use selectedLocationId
+    // For employees: use selectedLocationId if provided, otherwise their own locationId
+    const locationToFetch = isAdmin ? selectedLocationId : (selectedLocationId || session?.user?.locationId);
+    
+    if (!locationToFetch) return;
 
     try {
       const response = await fetch('/api/employees');
@@ -159,10 +171,10 @@ export function WeeklyCalendar({
       if (response.ok) {
         const allEmployees = data.employees || [];
         // Filter employees by selected location (unless "all" is selected for admins)
-        if (selectedLocationId === 'all' && isAdmin) {
+        if (locationToFetch === 'all' && isAdmin) {
           setEmployees(allEmployees);
         } else {
-          const locationEmployees = allEmployees.filter((emp: any) => emp.locationId === selectedLocationId);
+          const locationEmployees = allEmployees.filter((emp: any) => emp.locationId === locationToFetch);
           setEmployees(locationEmployees);
         }
       }
