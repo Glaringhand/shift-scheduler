@@ -2,9 +2,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { X, User, Mail, Phone, Save, Send, MapPin, Calendar, Hash, MessageSquare, Upload, Image as ImageIcon, Link as LinkIcon, Shield, Lock, Copy } from 'lucide-react';
+import { X, User, Mail, Phone, Save, Send, MapPin, Calendar, Hash, MessageSquare, Upload, Image as ImageIcon, Link as LinkIcon, Shield, Lock, Copy, UserX, Trash2, UserCheck } from 'lucide-react';
 import toast from 'react-hot-toast';
 import Image from 'next/image';
+import { useSession } from 'next-auth/react';
 
 interface Employee {
   id: string;
@@ -19,6 +20,7 @@ interface Employee {
   positionId: string | null;
   locationId?: string | null;
   role?: string;
+  isActive?: boolean;
   position?: {
     id: string;
     name: string;
@@ -52,6 +54,7 @@ interface EmployeeModalProps {
 }
 
 export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, onSuccess }: EmployeeModalProps) {
+  const { data: session } = useSession() || {};
   const [formData, setFormData] = useState({
     name: employee?.name || '',
     email: employee?.email || '',
@@ -316,6 +319,82 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
         }
         onClose();
         // Refresh the page to update the employee list
+        window.location.reload();
+      } else {
+        toast.error(data.error || 'Something went wrong');
+      }
+    } catch (error) {
+      toast.error('Something went wrong');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleToggleActive = async () => {
+    if (!employee) return;
+
+    const action = employee.isActive ? 'deactivate' : 'activate';
+    const confirmMessage = employee.isActive 
+      ? `Are you sure you want to deactivate ${employee.name || employee.email}? They will not be able to login and will not appear on schedules.`
+      : `Are you sure you want to activate ${employee.name || employee.email}?`;
+
+    if (!confirm(confirmMessage)) return;
+
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/employees/${employee.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: !employee.isActive }),
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        toast.success(data.message || `Employee ${action}d successfully`);
+        if (onSuccess) {
+          onSuccess();
+        }
+        onClose();
+        window.location.reload();
+      } else {
+        toast.error(data.error || 'Something went wrong');
+      }
+    } catch (error) {
+      toast.error('Something went wrong');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!employee) return;
+
+    const confirmMessage = `⚠️ WARNING: Are you sure you want to PERMANENTLY DELETE ${employee.name || employee.email}?\n\nThis will:\n- Delete the employee from the database\n- Delete all their shifts\n- Delete all their time-off requests\n- Delete their profile photo\n\nThis action CANNOT be undone!`;
+
+    if (!confirm(confirmMessage)) return;
+
+    // Double confirmation for safety
+    const doubleConfirm = prompt(`Type "DELETE" in capital letters to confirm permanent deletion of ${employee.name || employee.email}:`);
+    if (doubleConfirm !== 'DELETE') {
+      toast.error('Deletion cancelled');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/employees/${employee.id}`, {
+        method: 'DELETE',
+      });
+
+      const data = await response.json();
+
+      if (response.ok) {
+        toast.success(data.message || 'Employee deleted successfully');
+        if (onSuccess) {
+          onSuccess();
+        }
+        onClose();
         window.location.reload();
       } else {
         toast.error(data.error || 'Something went wrong');
@@ -656,6 +735,58 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
                     Copy
                   </button>
                 </div>
+              )}
+            </div>
+          )}
+
+          {/* Employee Management Actions - Only for existing employees */}
+          {employee && (
+            <div className="space-y-3 pt-4 border-t border-gray-200">
+              <h3 className="text-sm font-semibold text-gray-700">Employee Management</h3>
+              <div className="flex gap-3">
+                {/* Deactivate/Activate Button - visible to MANAGER and ADMIN */}
+                {(session?.user?.role === 'ADMIN' || session?.user?.role === 'MANAGER') && (
+                  <button
+                    type="button"
+                    onClick={handleToggleActive}
+                    disabled={saving}
+                    className={`flex-1 px-4 py-2 rounded-lg transition-colors flex items-center justify-center gap-2 ${
+                      employee.isActive
+                        ? 'bg-orange-600 hover:bg-orange-700 text-white'
+                        : 'bg-green-600 hover:bg-green-700 text-white'
+                    } disabled:opacity-50`}
+                  >
+                    {employee.isActive ? (
+                      <>
+                        <UserX className="w-4 h-4" />
+                        Deactivate Employee
+                      </>
+                    ) : (
+                      <>
+                        <UserCheck className="w-4 h-4" />
+                        Activate Employee
+                      </>
+                    )}
+                  </button>
+                )}
+
+                {/* Delete Button - only visible to ADMIN */}
+                {session?.user?.role === 'ADMIN' && (
+                  <button
+                    type="button"
+                    onClick={handleDelete}
+                    disabled={saving}
+                    className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                    Delete Permanently
+                  </button>
+                )}
+              </div>
+              {!employee.isActive && (
+                <p className="text-sm text-orange-600 bg-orange-50 p-2 rounded">
+                  ⚠️ This employee is currently deactivated and cannot login or appear on schedules.
+                </p>
               )}
             </div>
           )}

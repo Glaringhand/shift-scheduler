@@ -146,6 +146,66 @@ export async function PUT(
   }
 }
 
+export async function PATCH(
+  request: NextRequest,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const session = await getServerSession(authOptions);
+
+    // Allow both ADMIN and MANAGER to deactivate/activate employees
+    if (!session?.user || (session.user.role !== 'ADMIN' && session.user.role !== 'MANAGER')) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { isActive } = await request.json();
+
+    if (typeof isActive !== 'boolean') {
+      return NextResponse.json({ error: "isActive must be a boolean" }, { status: 400 });
+    }
+
+    // Get current employee to check permissions
+    const currentEmployee = await prisma.user.findUnique({
+      where: { id: params.id },
+      select: { locationId: true, role: true, name: true, email: true }
+    });
+
+    if (!currentEmployee) {
+      return NextResponse.json({ error: "Employee not found" }, { status: 404 });
+    }
+
+    // Managers can only deactivate employees in their own location
+    if (session.user.role === 'MANAGER' && currentEmployee.locationId !== session.user.locationId) {
+      return NextResponse.json({ error: "You can only deactivate employees in your own location" }, { status: 403 });
+    }
+
+    // Managers cannot deactivate ADMIN users
+    if (session.user.role === 'MANAGER' && currentEmployee.role === 'ADMIN') {
+      return NextResponse.json({ error: "You cannot deactivate administrator accounts" }, { status: 403 });
+    }
+
+    // Update active status
+    const employee = await prisma.user.update({
+      where: { id: params.id },
+      data: { isActive },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        isActive: true,
+      }
+    });
+
+    return NextResponse.json({ 
+      employee,
+      message: `Employee ${employee.name || employee.email} has been ${isActive ? 'activated' : 'deactivated'}` 
+    });
+  } catch (error) {
+    console.error("Error updating employee status:", error);
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
+
 export async function DELETE(
   request: NextRequest,
   { params }: { params: { id: string } }
@@ -157,15 +217,36 @@ export async function DELETE(
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Soft delete by deactivating instead of hard delete to preserve shift history
-    await prisma.user.update({
-      where: { id: params.id, role: 'EMPLOYEE' },
-      data: { isActive: false }
+    // Get employee data to check for profile photo
+    const employee = await prisma.user.findUnique({
+      where: { id: params.id },
+      select: { profilePhoto: true, email: true, name: true }
     });
 
-    return NextResponse.json({ message: "Employee deactivated successfully" });
+    if (!employee) {
+      return NextResponse.json({ error: "Employee not found" }, { status: 404 });
+    }
+
+    // Delete profile photo from S3 if it exists
+    if (employee.profilePhoto) {
+      try {
+        await deleteFile(employee.profilePhoto);
+      } catch (deleteError) {
+        console.error('Error deleting profile photo:', deleteError);
+        // Continue with user deletion even if photo deletion fails
+      }
+    }
+
+    // Delete user (this will cascade to shifts and time-off requests)
+    await prisma.user.delete({
+      where: { id: params.id }
+    });
+
+    return NextResponse.json({ 
+      message: `Employee ${employee.name || employee.email} has been permanently deleted` 
+    });
   } catch (error) {
-    console.error("Error deactivating employee:", error);
+    console.error("Error deleting employee:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });
   }
 }

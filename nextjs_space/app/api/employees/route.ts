@@ -19,9 +19,15 @@ export async function GET(request: NextRequest) {
     // Get location filter from query params
     const { searchParams } = new URL(request.url);
     const locationId = searchParams.get('locationId');
+    const includeInactive = searchParams.get('includeInactive') === 'true';
 
     // Build where clause based on role and filters
     const whereClause: any = {};
+    
+    // Only show active employees by default
+    if (!includeInactive) {
+      whereClause.isActive = true;
+    }
     
     // Role-based filtering
     if (session.user.role === 'EMPLOYEE') {

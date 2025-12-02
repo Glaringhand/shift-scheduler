@@ -2,7 +2,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Edit, Trash2, Clock, User, Calendar as CalendarIcon, Copy } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus, Edit, Trash2, Clock, User, Calendar as CalendarIcon, Copy, MapPin } from 'lucide-react';
 import { formatDate, getWeekDates, formatTime, getPayPeriodWeekLabel, getPayPeriodDates, getMonthWeeks } from '@/lib/utils';
 import { useSession } from 'next-auth/react';
 import toast from 'react-hot-toast';
@@ -512,6 +512,29 @@ export function WeeklyCalendar({
     }];
   };
 
+  const groupEmployeesByLocation = () => {
+    const employeesToShow = getEmployeesToShow();
+    if (!employeesToShow) return {};
+    
+    // Group employees by location
+    const grouped = employeesToShow.reduce((acc: any, emp: any) => {
+      const locationName = emp?.location?.name || 'No Location';
+      if (!acc[locationName]) {
+        acc[locationName] = [];
+      }
+      acc[locationName].push(emp);
+      return acc;
+    }, {});
+    
+    // Sort locations alphabetically
+    return Object.keys(grouped)
+      .sort()
+      .reduce((acc: any, key: string) => {
+        acc[key] = grouped[key];
+        return acc;
+      }, {});
+  };
+
   const calculateWeeklyHours = (employeeId: string) => {
     const employeeShifts = shifts?.filter(shift => shift.employee.id === employeeId) || [];
     return employeeShifts?.reduce((total, shift) => total + (shift.totalHours || 0), 0) || 0;
@@ -1008,8 +1031,30 @@ export function WeeklyCalendar({
                 ))}
               </div>
 
-              {/* Employee Rows */}
-              {getEmployeesToShow()?.map((employee) => (
+              {/* Employee Rows - Grouped by Location */}
+              {(() => {
+                const groupedEmployees = groupEmployeesByLocation();
+                const locations = Object.keys(groupedEmployees);
+                const shouldShowGroups = locations.length > 1; // Show groups if multiple locations
+
+                return locations.map((locationName, locationIndex) => (
+                  <div key={locationName}>
+                    {/* Location Group Header */}
+                    {shouldShowGroups && (
+                      <div className="grid border-b border-border/50 bg-blue-50" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
+                        <div className="p-3 border-r border-border/50 neu-flat flex items-center gap-2">
+                          <MapPin className="w-4 h-4 text-blue-600" />
+                          <span className="text-sm font-bold text-blue-700">{locationName}</span>
+                          <span className="text-xs text-blue-600 ml-auto">({groupedEmployees[locationName].length} employees)</span>
+                        </div>
+                        {datesToShow?.map((_, idx) => (
+                          <div key={idx} className="border-r border-border/50 last:border-r-0" />
+                        ))}
+                      </div>
+                    )}
+                    
+                    {/* Employee Rows for this Location */}
+                    {groupedEmployees[locationName].map((employee: any) => (
                 <div key={employee?.id} className="grid border-b border-border/50 min-h-[100px]" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
                   {/* Employee Name Box */}
                   <div className="p-4 border-r border-border/50 neu-pressed flex items-center justify-between gap-3">
@@ -1017,6 +1062,12 @@ export function WeeklyCalendar({
                       <div className="text-base font-semibold text-foreground truncate">
                         {employee?.name}
                       </div>
+                      {employee?.location && (
+                        <div className="text-xs text-blue-600 font-medium truncate mt-0.5 flex items-center gap-1">
+                          <MapPin className="w-3 h-3 inline" />
+                          {employee.location.name}
+                        </div>
+                      )}
                       <div className="text-xs text-muted-foreground truncate mt-1">
                         {employee?.email}
                       </div>
@@ -1168,6 +1219,9 @@ export function WeeklyCalendar({
                   ))}
                 </div>
               ))}
+                  </div>
+                ));
+              })()}
             </>
           )}
 
@@ -1203,6 +1257,12 @@ export function WeeklyCalendar({
                       <div className="text-base font-semibold text-foreground truncate">
                         {employee?.name}
                       </div>
+                      {employee?.location && (
+                        <div className="text-xs text-blue-600 font-medium truncate mt-0.5 flex items-center gap-1">
+                          <MapPin className="w-3 h-3 inline" />
+                          {employee.location.name}
+                        </div>
+                      )}
                       <div className="text-xs text-muted-foreground truncate mt-1">
                         {employee?.email}
                       </div>
@@ -1357,6 +1417,12 @@ export function WeeklyCalendar({
                             <div className="text-base font-semibold text-foreground truncate">
                               {employee?.name}
                             </div>
+                            {employee?.location && (
+                              <div className="text-xs text-blue-600 font-medium truncate mt-0.5 flex items-center gap-1">
+                                <MapPin className="w-3 h-3 inline" />
+                                {employee.location.name}
+                              </div>
+                            )}
                             <div className="text-xs text-muted-foreground truncate mt-1">
                               {employee?.email}
                             </div>
