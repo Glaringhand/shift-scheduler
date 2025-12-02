@@ -30,13 +30,6 @@ export default async function LoginPage() {
         </div>
 
         <LoginForm />
-
-        <div className="mt-8 text-center text-sm text-muted-foreground neu-flat p-4 rounded-xl">
-          <p className="font-medium text-foreground mb-2">Demo Accounts:</p>
-          <p className="mt-1">Admin: admin@shiftscheduler.com</p>
-          <p>Employee: sarah.johnson@company.com</p>
-          <p className="text-xs mt-2 opacity-75">Password: admin123 / employee123</p>
-        </div>
       </div>
     </div>
   );

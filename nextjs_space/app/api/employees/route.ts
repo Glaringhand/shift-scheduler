@@ -130,9 +130,9 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
 
-    // Allow both ADMIN and MANAGER to create employees
-    if (!session?.user || (session.user.role !== 'ADMIN' && session.user.role !== 'MANAGER')) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    // Only ADMIN can create employees (MANAGER can only edit existing employees)
+    if (!session?.user || session.user.role !== 'ADMIN') {
+      return NextResponse.json({ error: "Unauthorized. Only administrators can create new employees." }, { status: 401 });
     }
 
     const formData = await request.formData();
@@ -159,16 +159,6 @@ export async function POST(request: NextRequest) {
 
     if (!locationId) {
       return NextResponse.json({ error: "Location is required" }, { status: 400 });
-    }
-
-    // Managers can only create employees for their own location
-    if (session.user.role === 'MANAGER' && session.user.locationId !== locationId) {
-      return NextResponse.json({ error: "You can only create employees for your own location" }, { status: 403 });
-    }
-
-    // Managers cannot create ADMIN users
-    if (session.user.role === 'MANAGER' && role === 'ADMIN') {
-      return NextResponse.json({ error: "You cannot create administrator accounts" }, { status: 403 });
     }
 
     if (!password) {

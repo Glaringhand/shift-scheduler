@@ -408,6 +408,49 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
 
   if (!isOpen) return null;
 
+  // Check if MANAGER is trying to create a new employee
+  const isManager = session?.user?.role === 'MANAGER';
+  const isCreatingNew = !employee;
+  
+  if (isManager && isCreatingNew) {
+    return (
+      <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+        <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-xl font-semibold text-gray-900">Access Restricted</h2>
+            <button
+              onClick={onClose}
+              className="p-2 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+          <div className="space-y-4">
+            <div className="p-4 bg-yellow-50 rounded-lg border border-yellow-200">
+              <p className="text-sm text-gray-700">
+                <strong>Team Leads cannot create new employees.</strong>
+              </p>
+              <p className="text-sm text-gray-600 mt-2">
+                Only Administrators can create new employee accounts. As a Team Lead, you can:
+              </p>
+              <ul className="text-sm text-gray-600 mt-2 ml-4 list-disc space-y-1">
+                <li>Edit existing employee information</li>
+                <li>Generate password reset links for employees</li>
+                <li>Manage schedules for your location</li>
+              </ul>
+            </div>
+            <button
+              onClick={onClose}
+              className="w-full px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
       <div className="bg-white rounded-xl shadow-xl max-w-4xl w-full my-8">
