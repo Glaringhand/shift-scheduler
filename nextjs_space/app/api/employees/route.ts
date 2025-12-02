@@ -8,7 +8,7 @@ import { prisma } from "@/lib/db";
 import { uploadFile } from "@/lib/s3";
 import { hash } from "bcryptjs";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
 
@@ -16,11 +16,25 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // Employees can only see employees from their own location
-    // Admins and managers can see all employees
-    const whereClause: any = { role: 'EMPLOYEE' };
-    if (session.user.role === 'EMPLOYEE' && session.user.locationId) {
+    // Get location filter from query params
+    const { searchParams } = new URL(request.url);
+    const locationId = searchParams.get('locationId');
+
+    // Build where clause based on role and filters
+    const whereClause: any = {};
+    
+    // Role-based filtering
+    if (session.user.role === 'EMPLOYEE') {
+      // Employees can only see users from their own location
       whereClause.locationId = session.user.locationId;
+    } else if (session.user.role === 'MANAGER') {
+      // Managers can only see users from their location
+      whereClause.locationId = session.user.locationId;
+    } else if (session.user.role === 'ADMIN') {
+      // Admins can see all users, but can filter by location
+      if (locationId && locationId !== 'all') {
+        whereClause.locationId = locationId;
+      }
     }
 
     const employees = await prisma.user.findMany({
@@ -110,7 +124,8 @@ export async function POST(request: NextRequest) {
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.role !== 'ADMIN') {
+    // Allow both ADMIN and MANAGER to create employees
+    if (!session?.user || (session.user.role !== 'ADMIN' && session.user.role !== 'MANAGER')) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -138,6 +153,16 @@ export async function POST(request: NextRequest) {
 
     if (!locationId) {
       return NextResponse.json({ error: "Location is required" }, { status: 400 });
+    }
+
+    // Managers can only create employees for their own location
+    if (session.user.role === 'MANAGER' && session.user.locationId !== locationId) {
+      return NextResponse.json({ error: "You can only create employees for your own location" }, { status: 403 });
+    }
+
+    // Managers cannot create ADMIN users
+    if (session.user.role === 'MANAGER' && role === 'ADMIN') {
+      return NextResponse.json({ error: "You cannot create administrator accounts" }, { status: 403 });
     }
 
     if (!password) {

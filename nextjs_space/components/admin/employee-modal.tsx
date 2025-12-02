@@ -4,7 +4,6 @@
 import { useState, useEffect } from 'react';
 import { X, User, Mail, Phone, Save, Send, MapPin, Calendar, Hash, MessageSquare, Upload, Image as ImageIcon, Link as LinkIcon, Shield, Lock, Copy } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { downloadFile } from '@/lib/s3';
 import Image from 'next/image';
 
 interface Employee {
@@ -135,8 +134,13 @@ export function EmployeeModal({ isOpen, onClose, employee, defaultLocationId, on
 
   const loadProfilePhoto = async (photoKey: string) => {
     try {
-      const url = await downloadFile(photoKey);
-      setCurrentPhotoUrl(url);
+      const response = await fetch(`/api/files/${encodeURIComponent(photoKey)}`);
+      if (response.ok) {
+        const data = await response.json();
+        setCurrentPhotoUrl(data.url);
+      } else {
+        console.error('Error loading profile photo');
+      }
     } catch (error) {
       console.error('Error loading profile photo:', error);
     }

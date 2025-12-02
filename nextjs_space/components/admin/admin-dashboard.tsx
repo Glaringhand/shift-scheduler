@@ -11,7 +11,6 @@ import { QuickStats } from '@/components/admin/quick-stats';
 import { TemplateManagement } from '@/components/admin/template-management';
 import toast from 'react-hot-toast';
 import Image from 'next/image';
-import { downloadFile } from '@/lib/s3';
 import { 
   Calendar, 
   Users, 
@@ -138,18 +137,18 @@ export function AdminDashboard() {
   const fetchEmployees = async () => {
     setLoadingEmployees(true);
     try {
-      const response = await fetch('/api/employees');
+      // Build URL with location filter
+      let url = '/api/employees';
+      if (selectedLocation && selectedLocation !== 'all') {
+        url += `?locationId=${selectedLocation}`;
+      }
+      
+      const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
         // API returns { employees: [...] }, so extract the array
         const allEmployees = Array.isArray(data) ? data : (data.employees || []);
-        
-        // Filter employees by selected location if not admin
-        if (selectedLocation && session?.user?.role !== 'ADMIN') {
-          setEmployees(allEmployees.filter((emp: Employee) => emp.locationId === selectedLocation));
-        } else {
-          setEmployees(allEmployees);
-        }
+        setEmployees(allEmployees);
       } else {
         toast.error('Failed to load employees');
         setEmployees([]);
@@ -475,11 +474,23 @@ function EmployeeCard({
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
   useEffect(() => {
-    if (employee.profilePhoto) {
-      downloadFile(employee.profilePhoto).then(setPhotoUrl).catch(() => {
-        console.error('Failed to load profile photo');
-      });
-    }
+    const loadPhoto = async () => {
+      if (employee.profilePhoto) {
+        try {
+          const response = await fetch(`/api/files/${encodeURIComponent(employee.profilePhoto)}`);
+          if (response.ok) {
+            const data = await response.json();
+            setPhotoUrl(data.url);
+          } else {
+            console.error('Failed to load profile photo');
+          }
+        } catch (error) {
+          console.error('Failed to load profile photo:', error);
+        }
+      }
+    };
+    
+    loadPhoto();
   }, [employee.profilePhoto]);
 
   return (

@@ -14,7 +14,8 @@ export async function PUT(
   try {
     const session = await getServerSession(authOptions);
 
-    if (!session?.user || session.user.role !== 'ADMIN') {
+    // Allow both ADMIN and MANAGER to update employees
+    if (!session?.user || (session.user.role !== 'ADMIN' && session.user.role !== 'MANAGER')) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -33,11 +34,26 @@ export async function PUT(
     const profilePhotoFile = formData.get('profilePhoto') as File | null;
     const removePhoto = formData.get('removePhoto') === 'true';
 
+    // Managers can only update employees in their own location
+    if (session.user.role === 'MANAGER' && session.user.locationId !== locationId) {
+      return NextResponse.json({ error: "You can only update employees in your own location" }, { status: 403 });
+    }
+
+    // Managers cannot set role to ADMIN
+    if (session.user.role === 'MANAGER' && role === 'ADMIN') {
+      return NextResponse.json({ error: "You cannot create administrator accounts" }, { status: 403 });
+    }
+
     // Get current employee data
     const currentEmployee = await prisma.user.findUnique({
       where: { id: params.id },
-      select: { profilePhoto: true }
+      select: { profilePhoto: true, locationId: true }
     });
+
+    // Additional check: Managers can only update employees from their location
+    if (session.user.role === 'MANAGER' && currentEmployee?.locationId !== session.user.locationId) {
+      return NextResponse.json({ error: "You can only update employees in your own location" }, { status: 403 });
+    }
 
     // Handle profile photo upload/deletion
     let profilePhotoUrl: string | null | undefined = undefined;
