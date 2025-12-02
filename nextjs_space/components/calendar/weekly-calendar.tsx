@@ -498,7 +498,13 @@ export function WeeklyCalendar({
       return employees || [];
     }
     
-    // For regular employees, show only themselves
+    // For regular employees:
+    // - If showCoworkers is enabled, show all employees at their location
+    // - Otherwise, show only themselves
+    if (showCoworkers) {
+      return employees || [];
+    }
+    
     return [{
       id: session?.user?.id,
       name: session?.user?.name,

@@ -23,12 +23,17 @@ export async function GET(request: NextRequest) {
 
     // If there's a valid authenticated session, apply role-based filtering
     if (session?.user) {
-      // For employees, only show their own published shifts at their location
+      // For employees, show published shifts at their location
+      // If employeeId is explicitly provided, filter by that employee
+      // Otherwise, show all employees at their location (for coworker view)
       if (session.user.role === 'EMPLOYEE') {
-        whereConditions.employeeId = session.user.id;
         whereConditions.status = 'PUBLISHED';
         if (session.user.locationId) {
           whereConditions.locationId = session.user.locationId;
+        }
+        // Only filter by employeeId if explicitly provided
+        if (employeeId) {
+          whereConditions.employeeId = employeeId;
         }
       }
 
@@ -39,6 +44,10 @@ export async function GET(request: NextRequest) {
           whereConditions.locationId = locationId;
         } else if (session.user.locationId) {
           whereConditions.locationId = session.user.locationId;
+        }
+        // Managers can filter by specific employee
+        if (employeeId) {
+          whereConditions.employeeId = employeeId;
         }
       }
 
