@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -11,9 +10,9 @@ import { TimeOffHistory } from '@/components/employee/time-off-history';
 import { EmployeeStats } from '@/components/employee/employee-stats';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
-import { 
-  Calendar, 
-  Clock, 
+import {
+  Calendar,
+  Clock,
   Plus,
   Users,
 } from 'lucide-react';
@@ -25,6 +24,15 @@ export function EmployeeDashboard() {
   const [activeTab, setActiveTab] = useState(initialTab);
   const [timeOffModal, setTimeOffModal] = useState({ isOpen: false });
   const [showCoworkers, setShowCoworkers] = useState(false);
+
+  // Lifted state from WeeklyCalendar
+  const [currentWeek, setCurrentWeek] = useState(() => {
+    const today = new Date();
+    const sunday = new Date(today);
+    sunday.setDate(today.getDate() - today.getDay());
+    return sunday;
+  });
+  const [viewRange, setViewRange] = useState<'week' | 'payPeriod' | 'month'>('week');
 
   // Update active tab when URL changes
   useEffect(() => {
@@ -39,16 +47,19 @@ export function EmployeeDashboard() {
   ];
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-muted/30">
       <Header />
-      
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+
+      <div className="w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Employee Stats */}
-        <EmployeeStats />
+        <EmployeeStats
+          currentDate={currentWeek}
+          viewRange={viewRange}
+        />
 
         {/* Navigation Tabs */}
-        <div className="bg-white rounded-xl shadow-sm border border-gray-200 mb-6">
-          <div className="border-b border-gray-200">
+        <div className="bg-card dark:bg-card/50 rounded-xl shadow-sm border border-border mb-6">
+          <div className="border-b border-border">
             <nav className="flex space-x-8 px-6" aria-label="Tabs">
               {tabs.map((tab) => {
                 const Icon = tab.icon;
@@ -56,11 +67,10 @@ export function EmployeeDashboard() {
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`${
-                      activeTab === tab.id
-                        ? 'border-blue-500 text-blue-600'
-                        : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                    } whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2`}
+                    className={`${activeTab === tab.id
+                      ? 'border-blue-500 text-blue-600 dark:text-blue-400'
+                      : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
+                      } whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2`}
                   >
                     <Icon className="w-4 h-4" />
                     {tab.label}
@@ -75,17 +85,17 @@ export function EmployeeDashboard() {
             {activeTab === 'schedule' && (
               <div className="space-y-6">
                 <div className="flex items-center justify-between flex-wrap gap-4">
-                  <h2 className="text-lg font-semibold text-gray-900">
+                  <h2 className="text-lg font-semibold text-foreground">
                     {showCoworkers ? 'Team Schedule' : 'My Work Schedule'}
                   </h2>
                   <div className="flex items-center gap-4 flex-wrap">
                     {/* View Coworkers Toggle */}
-                    <div className="flex items-center gap-3 bg-gray-50 px-4 py-2 rounded-lg border border-gray-200">
-                      <Users className="w-4 h-4 text-gray-600" />
-                      <Label htmlFor="coworkers-toggle" className="text-sm font-medium cursor-pointer">
+                    <div className="flex items-center gap-3 bg-muted px-4 py-2 rounded-lg border border-border">
+                      <Users className="w-4 h-4 text-muted-foreground" />
+                      <Label htmlFor="coworkers-toggle" className="text-sm font-medium cursor-pointer text-foreground">
                         View Coworkers
                       </Label>
-                      <Switch 
+                      <Switch
                         id="coworkers-toggle"
                         checked={showCoworkers}
                         onCheckedChange={setShowCoworkers}
@@ -95,11 +105,15 @@ export function EmployeeDashboard() {
                 </div>
 
                 <div className="relative">
-                  <WeeklyCalendar 
+                  <WeeklyCalendar
                     showCoworkers={showCoworkers}
                     selectedLocationId={session?.user?.locationId}
+                    currentWeek={currentWeek}
+                    onCurrentWeekChange={setCurrentWeek}
+                    viewRange={viewRange}
+                    onViewRangeChange={setViewRange}
                   />
-                  
+
                   {/* Floating Action Button for Time Off Request */}
                   <button
                     onClick={() => setTimeOffModal({ isOpen: true })}
@@ -118,7 +132,7 @@ export function EmployeeDashboard() {
             {activeTab === 'time-off' && (
               <div className="space-y-6">
                 <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-semibold text-gray-900">
+                  <h2 className="text-lg font-semibold text-foreground">
                     Time Off Requests
                   </h2>
                   <button

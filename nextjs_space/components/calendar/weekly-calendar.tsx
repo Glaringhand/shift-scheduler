@@ -43,6 +43,10 @@ interface WeeklyCalendarProps {
   selectedLocationId?: string | null;
   refreshTrigger?: number;
   showCoworkers?: boolean; // For employees: show all coworkers' shifts at their location
+  currentWeek?: Date;
+  onCurrentWeekChange?: (date: Date) => void;
+  viewRange?: 'week' | 'payPeriod' | 'month';
+  onViewRangeChange?: (range: 'week' | 'payPeriod' | 'month') => void;
 }
 
 export function WeeklyCalendar({
@@ -52,18 +56,31 @@ export function WeeklyCalendar({
   selectedEmployeeId,
   selectedLocationId,
   refreshTrigger,
-  showCoworkers = false
+  showCoworkers = false,
+  currentWeek: propCurrentWeek,
+  onCurrentWeekChange,
+  viewRange: propViewRange,
+  onViewRangeChange
 }: WeeklyCalendarProps) {
   const { data: session } = useSession() || {};
-  
+
   // Initialize with Sunday of current week
-  const [currentWeek, setCurrentWeek] = useState(() => {
+  const [internalCurrentWeek, setInternalCurrentWeek] = useState(() => {
     const today = new Date();
     const sunday = new Date(today);
     sunday.setDate(today.getDate() - today.getDay());
     return sunday;
   });
-  
+
+  const currentWeek = propCurrentWeek ?? internalCurrentWeek;
+
+  const setCurrentWeek = (date: Date) => {
+    if (onCurrentWeekChange) {
+      onCurrentWeekChange(date);
+    }
+    setInternalCurrentWeek(date);
+  };
+
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -76,7 +93,16 @@ export function WeeklyCalendar({
   const [timeOffRequests, setTimeOffRequests] = useState<any[]>([]);
   const [showWeekPicker, setShowWeekPicker] = useState(false);
   const [showCopyWeekPicker, setShowCopyWeekPicker] = useState(false);
-  const [viewRange, setViewRange] = useState<'week' | 'payPeriod' | 'month'>('week');
+  const [internalViewRange, setInternalViewRange] = useState<'week' | 'payPeriod' | 'month'>('week');
+
+  const viewRange = propViewRange ?? internalViewRange;
+
+  const setViewRange = (range: 'week' | 'payPeriod' | 'month') => {
+    if (onViewRangeChange) {
+      onViewRangeChange(range);
+    }
+    setInternalViewRange(range);
+  };
   const weekPickerRef = useRef<HTMLDivElement>(null);
   const copyPickerRef = useRef<HTMLDivElement>(null);
 
@@ -108,19 +134,25 @@ export function WeeklyCalendar({
   const datesToShow = getDatesToShow();
   const weekDates = getWeekDates(currentWeek); // Keep for navigation reference
 
+  const calculateTotalHours = (employeeId: string) => {
+    // Only calculate for the current shifts in view
+    const employeeShifts = shifts?.filter(shift => shift.employee.id === employeeId) || [];
+    return employeeShifts?.reduce((total, shift) => total + (shift.totalHours || 0), 0) || 0;
+  };
+
   const fetchShifts = async () => {
     // Determine the location to fetch shifts for
     // For admins: use selectedLocationId
     // For employees: use selectedLocationId if provided, otherwise their own locationId
     const locationToFetch = canManageSchedules ? selectedLocationId : (selectedLocationId || session?.user?.locationId);
-    
+
     if (!locationToFetch) return;
-    
+
     try {
       // Fetch shifts for the entire date range
       const startDate = datesToShow[0];
       const endDate = datesToShow[datesToShow.length - 1];
-      
+
       const params = new URLSearchParams({
         startDate: startDate.toISOString().split('T')[0],
         endDate: endDate.toISOString().split('T')[0],
@@ -163,7 +195,7 @@ export function WeeklyCalendar({
     // For admins/managers: use selectedLocationId
     // For employees: use selectedLocationId if provided, otherwise their own locationId
     const locationToFetch = canManageSchedules ? selectedLocationId : (selectedLocationId || session?.user?.locationId);
-    
+
     if (!locationToFetch) return;
 
     try {
@@ -188,7 +220,7 @@ export function WeeklyCalendar({
   const fetchScheduleStatus = async () => {
     // For admins/managers, require a specific location selection
     if (canManageSchedules && (!selectedLocationId || selectedLocationId === 'all')) return;
-    
+
     // For employees, use their location from session
     const locationToCheck = canManageSchedules ? selectedLocationId : session?.user?.locationId;
     if (!locationToCheck) return;
@@ -203,7 +235,7 @@ export function WeeklyCalendar({
       } else {
         checkDate = weekDates[0]; // Week start (always Sunday)
       }
-      
+
       const response = await fetch(`/api/schedules?weekStart=${checkDate.toISOString().split('T')[0]}&locationId=${locationToCheck}`);
       const data = await response.json();
 
@@ -216,22 +248,42 @@ export function WeeklyCalendar({
   };
 
   const fetchTimeOffRequests = async () => {
-    // Only fetch for admins and managers
-    if (!canManageSchedules || !selectedLocationId) return;
+    // Determine the location to fetch requests for
+    // For admins/managers: use selectedLocationId
+    // For employees: use selectedLocationId if provided, otherwise their own locationId
+    const locationToFetch = canManageSchedules ? selectedLocationId : (selectedLocationId || session?.user?.locationId);
+
+    // If no location determined, skip (though for employees, the API enforces their own ID anyway, but consistency is good)
+    if (!locationToFetch) return;
 
     try {
       const startDate = datesToShow[0];
       const endDate = datesToShow[datesToShow.length - 1];
-      
+
+      // Build params
+      // Note: The API automatically handles 'EMPLOYEE' role restriction to their own ID
       const params = new URLSearchParams({
-        status: 'PENDING',
+        // For employees, we usually want to see ALL their requests (PENDING, APPROVED, REJECTED) or at least APPROVED/PENDING
+        // But the user asked for "current status", so lets fetch all status if possible or not filter by status
+        // If we remove 'status: PENDING', it returns all.
         startDate: startDate.toISOString().split('T')[0],
         endDate: endDate.toISOString().split('T')[0],
       });
 
-      // Add locationId filter if not "all"
-      if (selectedLocationId !== 'all') {
-        params.append('locationId', selectedLocationId);
+      // For admins/managers, they usually only care about PENDING in the "Requests" tab, but on the Calendar they want to see APPROVED.
+      // Actually, on the calendar, we usually want to see APPROVED time off to know conflicts.
+      // But the user said "show... with the current status", implying PENDING/APPROVED/DENIED?
+      // "like the shift with the current status".
+      // Let's remove the 'PENDING' filter so we get all relevant ones for the employee.
+      // But for Admins, showing ALL PENDING requests on the calendar might be cluttered?
+      // Usually Calendar shows APPROVED.
+      // User request: "time off request to show on the employee schedule like the shift with the current status" (PENDING/APPROVED/DENIED).
+      // So I should fetch all statuses.
+
+      // Add locationId filter if not "all" (and if not employee, or if we want to be specific)
+      // For employees, the API might ignore locationId if it enforces employeeId, but let's pass it.
+      if (locationToFetch !== 'all') {
+        params.append('locationId', locationToFetch);
       }
 
       const response = await fetch(`/api/time-off?${params}`);
@@ -260,7 +312,7 @@ export function WeeklyCalendar({
     // For employees, they can use their session location even without selectedLocationId
     // For admins/managers, they must explicitly select a location
     const hasLocation = selectedLocationId || (!canManageSchedules && session?.user?.locationId);
-    
+
     if (hasLocation) {
       loadData();
     } else if (canManageSchedules) {
@@ -279,11 +331,17 @@ export function WeeklyCalendar({
   };
 
   const publishSchedule = async (action: 'publish' | 'unpublish') => {
-    if (!selectedLocationId || selectedLocationId === 'all') {
-      toast.error('Please select a specific location to publish the schedule');
+    if (!selectedLocationId) {
+      toast.error('Please select a location to publish the schedule');
       return;
     }
-    
+
+    if (selectedLocationId === 'all') {
+      if (!confirm(`Are you sure you want to ${action} the schedule for ALL locations? This will affect all shifts in this pay period.`)) {
+        return;
+      }
+    }
+
     try {
       const sunday = weekDates[0];
       const response = await fetch('/api/schedules', {
@@ -379,7 +437,7 @@ export function WeeklyCalendar({
       const response = await fetch('/api/shifts/bulk-copy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           shiftIds: Array.from(selectedShifts),
           targetDate: targetWeekStart.toISOString().split('T')[0]
         }),
@@ -413,13 +471,13 @@ export function WeeklyCalendar({
 
   const handleDrop = async (e: React.DragEvent, targetDate: Date, targetEmployeeId: string) => {
     e.preventDefault();
-    
+
     if (!draggedShift) return;
 
     // Don't copy if dropped on same date and employee
     const targetDateStr = targetDate.toISOString().split('T')[0];
     const originalDateStr = draggedShift.date.split('T')[0];
-    
+
     if (targetDateStr === originalDateStr && targetEmployeeId === draggedShift.employee.id) {
       setDraggedShift(null);
       return;
@@ -430,7 +488,7 @@ export function WeeklyCalendar({
       const employeeResponse = await fetch('/api/employees');
       const employeeData = await employeeResponse.json();
       const targetEmployee = employeeData.employees?.find((emp: any) => emp.id === targetEmployeeId);
-      
+
       if (!targetEmployee || !targetEmployee.locationId) {
         toast.error('Unable to determine employee location');
         setDraggedShift(null);
@@ -470,24 +528,31 @@ export function WeeklyCalendar({
   };
 
   const getShiftsForDateAndEmployee = (date: Date, employeeId: string) => {
-    const dateStr = date.toISOString().split('T')[0];
-    return shifts?.filter(shift => 
-      shift.date.split('T')[0] === dateStr && 
+    // Use local time for date string to avoid timezone issues
+    const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    return shifts?.filter(shift =>
+      shift.date.split('T')[0] === dateStr &&
       shift.employee.id === employeeId
     ) || [];
   };
 
   const getTimeOffForDateAndEmployee = (date: Date, employeeId: string) => {
-    const dateStr = date.toISOString().split('T')[0];
+    // Use local time for date string to avoid timezone issues
+    const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
     const checkDate = new Date(dateStr);
-    
+
     return timeOffRequests?.filter(request => {
       const startDate = new Date(request.startDate.split('T')[0]);
       const endDate = new Date(request.endDate.split('T')[0]);
-      
+
+      // Normalize dates for comparison (ignoring time)
+      const checkTime = new Date(checkDate.getFullYear(), checkDate.getMonth(), checkDate.getDate()).getTime();
+      const startTime = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate()).getTime();
+      const endTime = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate()).getTime();
+
       return request.employee.id === employeeId &&
-             checkDate >= startDate &&
-             checkDate <= endDate;
+        checkTime >= startTime &&
+        checkTime <= endTime;
     }) || [];
   };
 
@@ -495,18 +560,18 @@ export function WeeklyCalendar({
     if (selectedEmployeeId) {
       return employees?.filter(emp => emp.id === selectedEmployeeId) || [];
     }
-    
+
     if (canManageSchedules) {
       return employees || [];
     }
-    
+
     // For regular employees:
     // - If showCoworkers is enabled, show all employees at their location
     // - Otherwise, show only themselves
     if (showCoworkers) {
       return employees || [];
     }
-    
+
     return [{
       id: session?.user?.id,
       name: session?.user?.name,
@@ -517,7 +582,7 @@ export function WeeklyCalendar({
   const groupEmployeesByLocation = () => {
     const employeesToShow = getEmployeesToShow();
     if (!employeesToShow) return {};
-    
+
     // Group employees by location
     const grouped = employeesToShow.reduce((acc: any, emp: any) => {
       const locationName = emp?.location?.name || 'No Location';
@@ -527,7 +592,7 @@ export function WeeklyCalendar({
       acc[locationName].push(emp);
       return acc;
     }, {});
-    
+
     // Sort locations alphabetically
     return Object.keys(grouped)
       .sort()
@@ -550,16 +615,16 @@ export function WeeklyCalendar({
     const lastDay = new Date(year, monthIndex + 1, 0);
     const startDate = new Date(firstDay);
     startDate.setDate(startDate.getDate() - startDate.getDay());
-    
+
     const days = [];
     const current = new Date(startDate);
-    
+
     while (current <= lastDay || current.getDay() !== 0) {
       days.push(new Date(current));
       current.setDate(current.getDate() + 1);
       if (days.length >= 42) break;
     }
-    
+
     return days;
   };
 
@@ -571,8 +636,8 @@ export function WeeklyCalendar({
 
   const isSameDay = (date1: Date, date2: Date) => {
     return date1.getFullYear() === date2.getFullYear() &&
-           date1.getMonth() === date2.getMonth() &&
-           date1.getDate() === date2.getDate();
+      date1.getMonth() === date2.getMonth() &&
+      date1.getDate() === date2.getDate();
   };
 
   const moveShiftToBank = (shift: Shift, bank: 'unassigned' | 'available') => {
@@ -615,7 +680,7 @@ export function WeeklyCalendar({
   }
 
   return (
-    <div className="neu-card overflow-hidden">
+    <div className="neu-card overflow-hidden w-full">
       {/* Header */}
       <div className="p-6 border-b border-border/50">
         <div className="flex items-center justify-between flex-wrap gap-4">
@@ -626,7 +691,7 @@ export function WeeklyCalendar({
             >
               <ChevronLeft className="w-5 h-5" />
             </button>
-            
+
             <div className="relative">
               <button
                 onClick={() => setShowWeekPicker(!showWeekPicker)}
@@ -641,12 +706,11 @@ export function WeeklyCalendar({
                     <span className="text-xs font-medium text-primary">
                       {getPayPeriodWeekLabel(weekDates[0])}
                     </span>
-                    <span className={`text-xs font-medium ${
-                      scheduleStatus === 'PUBLISHED' 
-                        ? 'text-green-700' 
-                        : 'text-yellow-700'
-                    }`}>
-                      {scheduleStatus}
+                    <span className={`text-xs font-medium ${scheduleStatus === 'PUBLISHED'
+                      ? 'text-green-700'
+                      : 'text-yellow-700'
+                      }`}>
+                      {scheduleStatus === 'PUBLISHED' ? 'Published' : 'Draft'}
                     </span>
                   </div>
                 </div>
@@ -692,7 +756,7 @@ export function WeeklyCalendar({
                       const isCurrentWeek = isDateInWeek(day, weekDates[0]);
                       const isToday = isSameDay(day, today);
                       const isCurrentMonth = day.getMonth() === currentWeek.getMonth();
-                      
+
                       return (
                         <button
                           key={idx}
@@ -702,15 +766,14 @@ export function WeeklyCalendar({
                             setCurrentWeek(sunday);
                             setShowWeekPicker(false);
                           }}
-                          className={`p-2 text-xs rounded transition-all ${
-                            isCurrentWeek
-                              ? 'bg-primary text-primary-foreground font-semibold'
-                              : isToday
+                          className={`p-2 text-xs rounded transition-all ${isCurrentWeek
+                            ? 'bg-primary text-primary-foreground font-semibold'
+                            : isToday
                               ? 'bg-primary/20 text-primary font-semibold ring-2 ring-primary'
                               : isCurrentMonth
-                              ? 'text-foreground hover:neu-pressed'
-                              : 'text-muted-foreground/50'
-                          }`}
+                                ? 'text-foreground hover:neu-pressed'
+                                : 'text-muted-foreground/50'
+                            }`}
                         >
                           {day.getDate()}
                         </button>
@@ -732,25 +795,22 @@ export function WeeklyCalendar({
             <div className="flex gap-2 ml-4">
               <button
                 onClick={() => setViewRange('week')}
-                className={`neu-button px-3 py-1.5 text-xs font-medium transition-all ${
-                  viewRange === 'week' ? 'text-primary' : 'text-muted-foreground'
-                }`}
+                className={`neu-button px-3 py-1.5 text-xs font-medium transition-all ${viewRange === 'week' ? 'text-primary' : 'text-muted-foreground'
+                  }`}
               >
                 Week
               </button>
               <button
                 onClick={() => setViewRange('payPeriod')}
-                className={`neu-button px-3 py-1.5 text-xs font-medium transition-all ${
-                  viewRange === 'payPeriod' ? 'text-primary' : 'text-muted-foreground'
-                }`}
+                className={`neu-button px-3 py-1.5 text-xs font-medium transition-all ${viewRange === 'payPeriod' ? 'text-primary' : 'text-muted-foreground'
+                  }`}
               >
                 Pay Period
               </button>
               <button
                 onClick={() => setViewRange('month')}
-                className={`neu-button px-3 py-1.5 text-xs font-medium transition-all ${
-                  viewRange === 'month' ? 'text-primary' : 'text-muted-foreground'
-                }`}
+                className={`neu-button px-3 py-1.5 text-xs font-medium transition-all ${viewRange === 'month' ? 'text-primary' : 'text-muted-foreground'
+                  }`}
               >
                 Month
               </button>
@@ -764,15 +824,14 @@ export function WeeklyCalendar({
                   setBulkActionMode(!bulkActionMode);
                   setSelectedShifts(new Set());
                 }}
-                className={`neu-button px-4 py-2 text-sm font-medium transition-all ${
-                  bulkActionMode
-                    ? 'text-primary'
-                    : 'text-foreground'
-                }`}
+                className={`neu-button px-4 py-2 text-sm font-medium transition-all ${bulkActionMode
+                  ? 'text-primary'
+                  : 'text-foreground'
+                  }`}
               >
                 {bulkActionMode ? 'Exit Selection Mode' : 'Select Multiple'}
               </button>
-              
+
               {bulkActionMode && (
                 <>
                   <button
@@ -790,7 +849,7 @@ export function WeeklyCalendar({
                       <Copy className="w-4 h-4" />
                       Copy to Week ({selectedShifts.size})
                     </button>
-                    
+
                     {/* Copy Week Picker Calendar */}
                     {showCopyWeekPicker && selectedShifts.size > 0 && (
                       <div ref={copyPickerRef} className="absolute top-full left-0 mt-2 z-50 neu-modal p-4 min-w-[320px] shadow-lg">
@@ -836,21 +895,20 @@ export function WeeklyCalendar({
                             const isCurrentMonth = day.getMonth() === currentWeek.getMonth();
                             const sunday = new Date(day);
                             sunday.setDate(sunday.getDate() - sunday.getDay());
-                            
+
                             return (
                               <button
                                 key={idx}
                                 onClick={() => copyShiftsToWeek(sunday)}
                                 disabled={isCurrentWeek}
-                                className={`p-2 text-xs rounded transition-all ${
-                                  isCurrentWeek
-                                    ? 'bg-muted text-muted-foreground cursor-not-allowed'
-                                    : isToday
+                                className={`p-2 text-xs rounded transition-all ${isCurrentWeek
+                                  ? 'bg-muted text-muted-foreground cursor-not-allowed'
+                                  : isToday
                                     ? 'bg-primary/20 text-primary font-semibold ring-2 ring-primary hover:bg-primary hover:text-primary-foreground'
                                     : isCurrentMonth
-                                    ? 'text-foreground hover:bg-primary hover:text-primary-foreground'
-                                    : 'text-muted-foreground/50 hover:bg-muted'
-                                }`}
+                                      ? 'text-foreground hover:bg-primary hover:text-primary-foreground'
+                                      : 'text-muted-foreground/50 hover:bg-muted'
+                                  }`}
                               >
                                 {day.getDate()}
                               </button>
@@ -869,15 +927,14 @@ export function WeeklyCalendar({
                   </button>
                 </>
               )}
-              
+
               {!bulkActionMode && (
                 <button
                   onClick={() => publishSchedule(scheduleStatus === 'PUBLISHED' ? 'unpublish' : 'publish')}
-                  className={`neu-button px-4 py-2 text-sm font-medium ${
-                    scheduleStatus === 'PUBLISHED'
-                      ? 'text-yellow-700'
-                      : 'text-green-700'
-                  }`}
+                  className={`neu-button px-4 py-2 text-sm font-medium ${scheduleStatus === 'PUBLISHED'
+                    ? 'text-yellow-700'
+                    : 'text-green-700'
+                    }`}
                 >
                   {scheduleStatus === 'PUBLISHED' ? 'Unpublish' : 'Publish'} Schedule
                 </button>
@@ -901,7 +958,7 @@ export function WeeklyCalendar({
                   {unassignedShifts.length}
                 </span>
               </div>
-              <div 
+              <div
                 className="min-h-[80px] max-h-[200px] overflow-y-auto neu-scrollbar space-y-2 p-2 neu-pressed rounded-lg"
                 onDragOver={canManageSchedules ? handleDragOver : undefined}
                 onDrop={(e) => {
@@ -923,7 +980,7 @@ export function WeeklyCalendar({
                       draggable
                       onDragStart={(e) => handleDragStart(e, shift)}
                       className="px-3 py-2 text-white cursor-move rounded-lg neu-shift-card"
-                      style={{ 
+                      style={{
                         background: `linear-gradient(135deg, ${shift.color || shift.position?.color} 0%, ${shift.color || shift.position?.color}dd 100%)`,
                       }}
                     >
@@ -959,7 +1016,7 @@ export function WeeklyCalendar({
                   {availableShifts.length}
                 </span>
               </div>
-              <div 
+              <div
                 className="min-h-[80px] max-h-[200px] overflow-y-auto neu-scrollbar space-y-2 p-2 neu-pressed rounded-lg"
                 onDragOver={canManageSchedules ? handleDragOver : undefined}
                 onDrop={(e) => {
@@ -981,7 +1038,7 @@ export function WeeklyCalendar({
                       draggable
                       onDragStart={(e) => handleDragStart(e, shift)}
                       className="px-3 py-2 text-white cursor-move rounded-lg neu-shift-card"
-                      style={{ 
+                      style={{
                         background: `linear-gradient(135deg, ${shift.color || shift.position?.color} 0%, ${shift.color || shift.position?.color}dd 100%)`,
                       }}
                     >
@@ -1011,8 +1068,8 @@ export function WeeklyCalendar({
       )}
 
       {/* Calendar Grid */}
-      <div className="overflow-x-auto neu-scrollbar">
-        <div className={viewRange === 'payPeriod' ? 'min-w-[1800px]' : viewRange === 'month' ? 'min-w-[2400px]' : 'min-w-[1200px]'}>
+      <div className="overflow-x-auto neu-scrollbar w-full">
+        <div className={`w-full ${viewRange === 'payPeriod' ? 'min-w-[1500px]' : 'min-w-[800px]'}`}>
           {viewRange === 'week' && (
             <>
               {/* Single Week View */}
@@ -1043,184 +1100,199 @@ export function WeeklyCalendar({
                   <div key={locationName}>
                     {/* Location Group Header */}
                     {shouldShowGroups && (
-                      <div className="grid border-b border-border/50 bg-blue-50" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
-                        <div className="p-3 border-r border-border/50 neu-flat flex items-center gap-2">
-                          <MapPin className="w-4 h-4 text-blue-600" />
-                          <span className="text-sm font-bold text-blue-700">{locationName}</span>
-                          <span className="text-xs text-blue-600 ml-auto">({groupedEmployees[locationName].length} employees)</span>
+                      <div className="grid border-b border-border/50 bg-blue-50 dark:bg-blue-900/20" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
+                        <div className="p-3 border-r border-border/50 neu-flat flex items-center gap-2 overflow-hidden">
+                          <MapPin className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                          <span className="text-sm font-bold text-blue-700 dark:text-blue-300 truncate">{locationName}</span>
+                          <span className="text-xs text-blue-600 dark:text-blue-400 ml-auto shrink-0">({groupedEmployees[locationName].length} employees)</span>
                         </div>
                         {datesToShow?.map((_, idx) => (
                           <div key={idx} className="border-r border-border/50 last:border-r-0" />
                         ))}
                       </div>
                     )}
-                    
+
                     {/* Employee Rows for this Location */}
                     {groupedEmployees[locationName].map((employee: any) => (
-                <div key={employee?.id} className="grid border-b border-border/50 min-h-[100px]" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
-                  {/* Employee Name Box */}
-                  <div className="p-4 border-r border-border/50 neu-pressed flex items-center justify-between gap-3">
-                    <div className="flex-1 min-w-0">
-                      <div className="text-base font-semibold text-foreground truncate">
-                        {employee?.name}
-                      </div>
-                      {employee?.location && (
-                        <div className="text-xs text-blue-600 font-medium truncate mt-0.5 flex items-center gap-1">
-                          <MapPin className="w-3 h-3 inline" />
-                          {employee.location.name}
-                        </div>
-                      )}
-                      <div className="text-xs text-muted-foreground truncate mt-1">
-                        {employee?.email}
-                      </div>
-                      {employee?.position && (
-                        <div className="text-xs truncate mt-1 flex items-center gap-1">
-                          <span
-                            className="inline-block w-2 h-2 rounded-full"
-                            style={{ backgroundColor: employee.position.color }}
-                          />
-                          <span style={{ color: employee.position.color }} className="font-medium">
-                            {employee.position.name}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                    <div className="neu-badge text-xs text-primary inline-flex items-center px-2.5 py-1 shrink-0">
-                      <Clock className="w-3 h-3 inline mr-1" />
-                      {calculateWeeklyHours(employee?.id || '')?.toFixed(1)}h
-                    </div>
-                  </div>
-
-                  {/* Daily Cells */}
-                  {datesToShow?.map((date, dayIndex) => (
-                    <div
-                      key={dayIndex}
-                      className="p-2 border-r border-border/50 last:border-r-0 min-h-[100px] relative group cursor-pointer neu-calendar-cell hover:shadow-inner transition-all"
-                      onClick={() => {
-                        if (canManageSchedules && onShiftCreate && !bulkActionMode) {
-                          onShiftCreate(date, employee?.id);
-                        }
-                      }}
-                      onDragOver={canManageSchedules ? handleDragOver : undefined}
-                      onDrop={canManageSchedules ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
-                    >
-                      {/* Add Shift Button (Admin Only) */}
-                      {canManageSchedules && (
-                        <button className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 neu-button p-1.5 text-muted-foreground hover:text-primary transition-all">
-                          <Plus className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-
-                      {/* Shifts for this day and employee */}
-                      {getShiftsForDateAndEmployee(date, employee?.id || '')?.map((shift) => (
-                        <div
-                          key={shift?.id}
-                          draggable={canManageSchedules && !bulkActionMode}
-                          onDragStart={(e) => canManageSchedules && !bulkActionMode && handleDragStart(e, shift)}
-                          className={`mb-2 px-4 py-3 text-white cursor-pointer relative group/shift neu-shift-card ${
-                            selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
-                          }`}
-                          style={{ 
-                            background: `linear-gradient(135deg, ${shift?.color || shift?.position?.color} 0%, ${shift?.color || shift?.position?.color}dd 100%)`,
-                            minHeight: '56px'
-                          }}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (bulkActionMode && canManageSchedules) {
-                              toggleShiftSelection(shift?.id);
-                            } else if (canManageSchedules && onShiftEdit) {
-                              onShiftEdit(shift);
-                            }
-                          }}
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex items-center gap-3 flex-1">
-                              {bulkActionMode && canManageSchedules && (
-                                <input
-                                  type="checkbox"
-                                  checked={selectedShifts.has(shift?.id)}
-                                  onChange={() => toggleShiftSelection(shift?.id)}
-                                  onClick={(e) => e.stopPropagation()}
-                                  className="w-3.5 h-3.5 rounded"
-                                />
-                              )}
-                              <div className="flex items-center gap-3 flex-1">
-                                <div className="font-semibold text-sm">
-                                  {formatTime(shift?.startTime || '')} - {formatTime(shift?.endTime || '')}
-                                </div>
-                                <div className="text-xs opacity-90 font-medium">
-                                  {shift?.templateName || 'Manually Mod Shift'}
-                                </div>
-                                <div className="text-xs opacity-90 font-medium ml-auto">
-                                  {shift?.totalHours}h
-                                </div>
-                              </div>
+                      <div key={employee?.id} className="grid border-b border-border/50 min-h-[100px]" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
+                        {/* Employee Name Box */}
+                        <div className="p-4 border-r border-border/50 neu-pressed flex items-center justify-between gap-3">
+                          <div className="flex-1 min-w-0">
+                            <div className="text-base font-semibold text-foreground truncate">
+                              {employee?.name}
                             </div>
-                            {canManageSchedules && !bulkActionMode && (
-                              <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1.5 transition-opacity shrink-0">
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (onShiftEdit) onShiftEdit(shift);
-                                  }}
-                                  className="text-white/90 hover:text-white p-1 hover:bg-white/20 rounded transition-colors"
-                                >
-                                  <Edit className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    if (onShiftDelete) onShiftDelete(shift?.id);
-                                  }}
-                                  className="text-white/90 hover:text-red-200 p-1 hover:bg-white/20 rounded transition-colors"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5" />
-                                </button>
+                            {employee?.location && (
+                              <div className="text-xs text-blue-600 font-medium truncate mt-0.5 flex items-center gap-1">
+                                <MapPin className="w-3 h-3 inline" />
+                                {employee.location.name}
+                              </div>
+                            )}
+                            <div className="text-xs text-muted-foreground truncate mt-1">
+                              {employee?.email}
+                            </div>
+                            {employee?.position && (
+                              <div className="text-xs truncate mt-1 flex items-center gap-1">
+                                <span
+                                  className="inline-block w-2 h-2 rounded-full"
+                                  style={{ backgroundColor: employee.position.color }}
+                                />
+                                <span style={{ color: employee.position.color }} className="font-medium">
+                                  {employee.position.name}
+                                </span>
                               </div>
                             )}
                           </div>
-                          {shift?.notes && (
-                            <div className="text-xs opacity-75 mt-1.5 truncate pl-0.5">
-                              {shift?.notes}
-                            </div>
-                          )}
-                          <div className={`absolute -top-1 -right-1 w-2 h-2 rounded-full shadow-md ${
-                            shift?.status === 'PUBLISHED' ? 'bg-green-400' : 'bg-yellow-400'
-                          }`}></div>
-                        </div>
-                      ))}
-                      
-                      {/* Time Off Requests (Admin/Manager Only) */}
-                      {canManageSchedules && getTimeOffForDateAndEmployee(date, employee?.id || '')?.map((request) => (
-                        <div
-                          key={request.id}
-                          className="mb-2 px-4 py-3 bg-orange-100 border-2 border-orange-300 rounded-lg cursor-pointer hover:bg-orange-200 transition-colors"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            toast(`Time-Off Request: ${request.reason}\nFrom: ${new Date(request.startDate).toLocaleDateString()} To: ${new Date(request.endDate).toLocaleDateString()}`, {
-                              icon: '📅',
-                              duration: 4000
-                            });
-                          }}
-                        >
-                          <div className="flex items-center gap-2">
-                            <Clock className="w-4 h-4 text-orange-600" />
-                            <span className="text-sm font-semibold text-orange-900">
-                              Time Off Request
-                            </span>
-                          </div>
-                          <div className="text-xs text-orange-700 mt-1 truncate">
-                            {request.reason}
-                          </div>
-                          <div className="text-xs text-orange-600 mt-1 font-medium">
-                            Pending Approval
+                          <div className="neu-badge text-xs text-primary inline-flex items-center px-2.5 py-1 shrink-0">
+                            <Clock className="w-3 h-3 inline mr-1" />
+                            {calculateTotalHours(employee?.id || '')?.toFixed(1)}h
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              ))}
+
+                        {/* Daily Cells */}
+                        {datesToShow?.map((date, dayIndex) => (
+                          <div
+                            key={dayIndex}
+                            className="p-2 border-r border-border/50 last:border-r-0 min-h-[100px] relative group cursor-pointer neu-calendar-cell hover:shadow-inner transition-all"
+                            onClick={() => {
+                              if (canManageSchedules && onShiftCreate && !bulkActionMode) {
+                                onShiftCreate(date, employee?.id);
+                              }
+                            }}
+                            onDragOver={canManageSchedules ? handleDragOver : undefined}
+                            onDrop={canManageSchedules ? (e) => handleDrop(e, date, employee?.id || '') : undefined}
+                          >
+                            {/* Add Shift Button (Admin Only) */}
+                            {canManageSchedules && (
+                              <button className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 neu-button p-1.5 text-muted-foreground hover:text-primary transition-all">
+                                <Plus className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+
+                            {/* Shifts for this day and employee */}
+                            {getShiftsForDateAndEmployee(date, employee?.id || '')?.map((shift) => (
+                              <div
+                                key={shift?.id}
+                                draggable={canManageSchedules && !bulkActionMode}
+                                onDragStart={(e) => canManageSchedules && !bulkActionMode && handleDragStart(e, shift)}
+                                className={`mb-2 px-4 py-3 text-white cursor-pointer relative group/shift neu-shift-card ${selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
+                                  } ${shift?.status !== 'PUBLISHED' ? 'opacity-90 ring-1 ring-yellow-400/50' : ''}`}
+                                style={{
+                                  background: shift?.status === 'PUBLISHED'
+                                    ? `linear-gradient(135deg, ${shift?.color || shift?.position?.color} 0%, ${shift?.color || shift?.position?.color}dd 100%)`
+                                    : `repeating-linear-gradient(45deg, ${shift?.color || shift?.position?.color}, ${shift?.color || shift?.position?.color} 10px, ${shift?.color || shift?.position?.color}dd 10px, ${shift?.color || shift?.position?.color}dd 20px)`,
+                                  minHeight: '56px'
+                                }}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (bulkActionMode && canManageSchedules) {
+                                    toggleShiftSelection(shift?.id);
+                                  } else if (canManageSchedules && onShiftEdit) {
+                                    onShiftEdit(shift);
+                                  }
+                                }}
+                              >
+                                <div className="flex items-center justify-between gap-3">
+                                  <div className="flex items-center gap-3 flex-1">
+                                    {bulkActionMode && canManageSchedules && (
+                                      <input
+                                        type="checkbox"
+                                        checked={selectedShifts.has(shift?.id)}
+                                        onChange={() => toggleShiftSelection(shift?.id)}
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="w-3.5 h-3.5 rounded"
+                                      />
+                                    )}
+                                    <div className="flex items-center gap-3 flex-1">
+                                      <div className="font-semibold text-sm">
+                                        {formatTime(shift?.startTime || '')} - {formatTime(shift?.endTime || '')}
+                                      </div>
+                                      <div className="text-xs opacity-90 font-medium">
+                                        {shift?.templateName || 'Manually Mod Shift'}
+                                      </div>
+                                      <div className="text-xs opacity-90 font-medium ml-auto">
+                                        {shift?.totalHours}h
+                                      </div>
+                                    </div>
+                                    {shift?.status !== 'PUBLISHED' && (
+                                      <div className="text-[10px] font-bold bg-yellow-400/20 text-yellow-100 px-1.5 py-0.5 rounded border border-yellow-400/30 self-start">
+                                        DRAFT
+                                      </div>
+                                    )}
+                                  </div>
+                                  {canManageSchedules && !bulkActionMode && (
+                                    <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1.5 transition-opacity shrink-0">
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          if (onShiftEdit) onShiftEdit(shift);
+                                        }}
+                                        className="text-white/90 hover:text-white p-1 hover:bg-white/20 rounded transition-colors"
+                                      >
+                                        <Edit className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          if (onShiftDelete) onShiftDelete(shift?.id);
+                                        }}
+                                        className="text-white/90 hover:text-red-200 p-1 hover:bg-white/20 rounded transition-colors"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
+                                {shift?.notes && (
+                                  <div className="text-xs opacity-75 mt-1.5 truncate pl-0.5">
+                                    {shift?.notes}
+                                  </div>
+                                )}
+                                <div className={`absolute -top-1 -right-1 w-2 h-2 rounded-full shadow-md ${shift?.status === 'PUBLISHED' ? 'bg-green-400' : 'bg-yellow-400'
+                                  }`}></div>
+                              </div>
+                            ))}
+
+                            {/* Time Off Requests */}
+                            {getTimeOffForDateAndEmployee(date, employee?.id || '')?.map((request) => {
+                              const statusColors = {
+                                PENDING: { bg: 'bg-orange-100', border: 'border-orange-200', text: 'text-orange-900', icon: 'text-orange-600' },
+                                APPROVED: { bg: 'bg-green-100', border: 'border-green-200', text: 'text-green-900', icon: 'text-green-600' },
+                                REJECTED: { bg: 'bg-red-100', border: 'border-red-200', text: 'text-red-900', icon: 'text-red-600' },
+                              };
+                              const colors = statusColors[request.status as keyof typeof statusColors] || statusColors.PENDING;
+
+                              return (
+                                <div
+                                  key={request.id}
+                                  className={`mb-2 px-3 py-2 ${colors.bg} border ${colors.border} rounded-lg cursor-pointer hover:opacity-80 transition-opacity shadow-sm`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toast(`Time-Off Request (${request.status}): ${request.reason}\nFrom: ${new Date(request.startDate).toLocaleDateString()} To: ${new Date(request.endDate).toLocaleDateString()}`, {
+                                      icon: '📅',
+                                      duration: 4000
+                                    });
+                                  }}
+                                >
+                                  <div className="flex items-center gap-1.5 mb-1">
+                                    <Clock className={`w-3.5 h-3.5 ${colors.icon}`} />
+                                    <span className={`text-xs font-semibold ${colors.text} leading-none`}>
+                                      Time Off
+                                    </span>
+                                  </div>
+                                  <div className={`text-[10px] ${colors.text} truncate leading-tight`}>
+                                    {request.reason}
+                                  </div>
+                                  <div className={`text-[10px] ${colors.text} mt-1 font-medium`}>
+                                    {request.status.charAt(0) + request.status.slice(1).toLowerCase()}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ))}
+                      </div>
+                    ))
+                    }
                   </div>
                 ));
               })()}
@@ -1282,7 +1354,7 @@ export function WeeklyCalendar({
                     </div>
                     <div className="neu-badge text-xs text-primary inline-flex items-center px-2.5 py-1 shrink-0">
                       <Clock className="w-3 h-3 inline mr-1" />
-                      {calculateWeeklyHours(employee?.id || '')?.toFixed(1)}h
+                      {calculateTotalHours(employee?.id || '')?.toFixed(1)}h
                     </div>
                   </div>
 
@@ -1290,9 +1362,8 @@ export function WeeklyCalendar({
                   {datesToShow?.map((date, dayIndex) => (
                     <div
                       key={dayIndex}
-                      className={`p-2 border-r border-border/50 last:border-r-0 min-h-[100px] relative group cursor-pointer neu-calendar-cell hover:shadow-inner transition-all ${
-                        dayIndex === 6 ? 'border-r-2 border-r-primary/30' : ''
-                      }`}
+                      className={`p-2 border-r border-border/50 last:border-r-0 min-h-[100px] relative group cursor-pointer neu-calendar-cell hover:shadow-inner transition-all ${dayIndex === 6 ? 'border-r-2 border-r-primary/30' : ''
+                        }`}
                       onClick={() => {
                         if (canManageSchedules && onShiftCreate && !bulkActionMode) {
                           onShiftCreate(date, employee?.id);
@@ -1314,11 +1385,12 @@ export function WeeklyCalendar({
                           key={shift?.id}
                           draggable={canManageSchedules && !bulkActionMode}
                           onDragStart={(e) => canManageSchedules && !bulkActionMode && handleDragStart(e, shift)}
-                          className={`mb-2 px-3 py-2 text-white cursor-pointer relative group/shift neu-shift-card ${
-                            selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
-                          }`}
-                          style={{ 
-                            background: `linear-gradient(135deg, ${shift?.color || shift?.position?.color} 0%, ${shift?.color || shift?.position?.color}dd 100%)`,
+                          className={`mb-2 px-3 py-2 text-white/95 drop-shadow-sm font-medium cursor-pointer relative group/shift neu-shift-card ${selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
+                            } ${shift?.status !== 'PUBLISHED' ? 'opacity-90 ring-1 ring-yellow-400/50' : ''}`}
+                          style={{
+                            background: shift?.status === 'PUBLISHED'
+                              ? `linear-gradient(135deg, ${shift?.color || shift?.position?.color} 0%, ${shift?.color || shift?.position?.color}dd 100%)`
+                              : `repeating-linear-gradient(45deg, ${shift?.color || shift?.position?.color}, ${shift?.color || shift?.position?.color} 10px, ${shift?.color || shift?.position?.color}dd 10px, ${shift?.color || shift?.position?.color}dd 20px)`,
                             minHeight: '48px'
                           }}
                           onClick={(e) => {
@@ -1346,6 +1418,12 @@ export function WeeklyCalendar({
                             <div className="text-xs opacity-90">
                               {shift?.templateName || 'Manual'}
                             </div>
+                            {shift?.status !== 'PUBLISHED' && (
+                              <div className="text-[10px] font-bold text-yellow-100/90 flex items-center gap-1 mt-0.5">
+                                <span className="w-1.5 h-1.5 rounded-full bg-yellow-400 animate-pulse"></span>
+                                DRAFT
+                              </div>
+                            )}
                             {canManageSchedules && !bulkActionMode && (
                               <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1 mt-1 transition-opacity">
                                 <button
@@ -1369,11 +1447,47 @@ export function WeeklyCalendar({
                               </div>
                             )}
                           </div>
-                          <div className={`absolute -top-1 -right-1 w-2 h-2 rounded-full shadow-md ${
-                            shift?.status === 'PUBLISHED' ? 'bg-green-400' : 'bg-yellow-400'
-                          }`}></div>
+                          <div className={`absolute -top-1 -right-1 w-2 h-2 rounded-full shadow-md ${shift?.status === 'PUBLISHED' ? 'bg-green-400' : 'bg-yellow-400'
+                            }`}></div>
                         </div>
                       ))}
+
+                      {/* Time Off Requests */}
+                      {getTimeOffForDateAndEmployee(date, employee?.id || '')?.map((request) => {
+                        const statusColors = {
+                          PENDING: { bg: 'bg-orange-100', border: 'border-orange-200', text: 'text-orange-900', icon: 'text-orange-600' },
+                          APPROVED: { bg: 'bg-green-100', border: 'border-green-200', text: 'text-green-900', icon: 'text-green-600' },
+                          REJECTED: { bg: 'bg-red-100', border: 'border-red-200', text: 'text-red-900', icon: 'text-red-600' },
+                        };
+                        const colors = statusColors[request.status as keyof typeof statusColors] || statusColors.PENDING;
+
+                        return (
+                          <div
+                            key={request.id}
+                            className={`mb-2 px-3 py-2 ${colors.bg} border ${colors.border} rounded-lg cursor-pointer hover:opacity-80 transition-opacity shadow-sm`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toast(`Time-Off Request (${request.status}): ${request.reason}\nFrom: ${new Date(request.startDate).toLocaleDateString()} To: ${new Date(request.endDate).toLocaleDateString()}`, {
+                                icon: '📅',
+                                duration: 4000
+                              });
+                            }}
+                          >
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <Clock className={`w-3.5 h-3.5 ${colors.icon}`} />
+                              <span className={`text-xs font-semibold ${colors.text} leading-none`}>
+                                Time Off
+                              </span>
+                            </div>
+                            <div className={`text-[10px] ${colors.text} leading-tight whitespace-normal break-words`}>
+                              {request.reason}
+                            </div>
+                            <div className={`text-[10px] ${colors.text} mt-1 font-medium`}>
+                              {request.status.charAt(0) + request.status.slice(1).toLowerCase()}
+                            </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   ))}
                 </div>
@@ -1392,7 +1506,7 @@ export function WeeklyCalendar({
                     <div className="bg-muted/50 px-4 py-2 text-sm font-semibold text-foreground border-b border-border/50">
                       Week {weekIdx + 1} - {week[0].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} to {week[6].toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
                     </div>
-                    
+
                     {/* Days Header */}
                     <div className="grid border-b border-border/50" style={{ gridTemplateColumns: '280px repeat(7, 1fr)' }}>
                       <div className="p-4 text-base font-semibold text-foreground border-r border-border/50 neu-pressed">
@@ -1468,11 +1582,12 @@ export function WeeklyCalendar({
                                 key={shift?.id}
                                 draggable={canManageSchedules && !bulkActionMode}
                                 onDragStart={(e) => canManageSchedules && !bulkActionMode && handleDragStart(e, shift)}
-                                className={`mb-2 px-3 py-2 text-white cursor-pointer relative group/shift neu-shift-card ${
-                                  selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
-                                }`}
-                                style={{ 
-                                  background: `linear-gradient(135deg, ${shift?.color || shift?.position?.color} 0%, ${shift?.color || shift?.position?.color}dd 100%)`,
+                                className={`mb-2 px-3 py-2 text-white/95 drop-shadow-sm font-medium cursor-pointer relative group/shift neu-shift-card ${selectedShifts.has(shift?.id) ? 'ring-2 ring-primary ring-offset-2 ring-offset-background' : ''
+                                  } ${shift?.status !== 'PUBLISHED' ? 'opacity-90 ring-1 ring-yellow-400/50' : ''}`}
+                                style={{
+                                  background: shift?.status === 'PUBLISHED'
+                                    ? `linear-gradient(135deg, ${shift?.color || shift?.position?.color} 0%, ${shift?.color || shift?.position?.color}dd 100%)`
+                                    : `repeating-linear-gradient(45deg, ${shift?.color || shift?.position?.color}, ${shift?.color || shift?.position?.color} 10px, ${shift?.color || shift?.position?.color}dd 10px, ${shift?.color || shift?.position?.color}dd 20px)`,
                                   minHeight: '48px'
                                 }}
                                 onClick={(e) => {
@@ -1500,6 +1615,12 @@ export function WeeklyCalendar({
                                   <div className="text-xs opacity-90">
                                     {shift?.templateName || 'Manual'}
                                   </div>
+                                  {shift?.status !== 'PUBLISHED' && (
+                                    <div className="text-[10px] font-bold text-yellow-100/90 flex items-center gap-1 mt-0.5">
+                                      <span className="w-1.5 h-1.5 rounded-full bg-yellow-400 animate-pulse"></span>
+                                      DRAFT
+                                    </div>
+                                  )}
                                   {canManageSchedules && !bulkActionMode && (
                                     <div className="opacity-0 group-hover/shift:opacity-100 flex gap-1 mt-1 transition-opacity">
                                       <button
@@ -1523,11 +1644,47 @@ export function WeeklyCalendar({
                                     </div>
                                   )}
                                 </div>
-                                <div className={`absolute -top-1 -right-1 w-2 h-2 rounded-full shadow-md ${
-                                  shift?.status === 'PUBLISHED' ? 'bg-green-400' : 'bg-yellow-400'
-                                }`}></div>
+                                <div className={`absolute -top-1 -right-1 w-2 h-2 rounded-full shadow-md ${shift?.status === 'PUBLISHED' ? 'bg-green-400' : 'bg-yellow-400'
+                                  }`}></div>
                               </div>
                             ))}
+
+                            {/* Time Off Requests */}
+                            {getTimeOffForDateAndEmployee(date, employee?.id || '')?.map((request) => {
+                              const statusColors = {
+                                PENDING: { bg: 'bg-orange-100', border: 'border-orange-200', text: 'text-orange-900', icon: 'text-orange-600' },
+                                APPROVED: { bg: 'bg-green-100', border: 'border-green-200', text: 'text-green-900', icon: 'text-green-600' },
+                                REJECTED: { bg: 'bg-red-100', border: 'border-red-200', text: 'text-red-900', icon: 'text-red-600' },
+                              };
+                              const colors = statusColors[request.status as keyof typeof statusColors] || statusColors.PENDING;
+
+                              return (
+                                <div
+                                  key={request.id}
+                                  className={`mb-2 px-3 py-2 ${colors.bg} border ${colors.border} rounded-lg cursor-pointer hover:opacity-80 transition-opacity shadow-sm`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toast(`Time-Off Request (${request.status}): ${request.reason}\nFrom: ${new Date(request.startDate).toLocaleDateString()} To: ${new Date(request.endDate).toLocaleDateString()}`, {
+                                      icon: '📅',
+                                      duration: 4000
+                                    });
+                                  }}
+                                >
+                                  <div className="flex items-center gap-1.5 mb-1">
+                                    <Clock className={`w-3.5 h-3.5 ${colors.icon}`} />
+                                    <span className={`text-xs font-semibold ${colors.text} leading-none`}>
+                                      Time Off
+                                    </span>
+                                  </div>
+                                  <div className={`text-[10px] ${colors.text} truncate leading-tight`}>
+                                    {request.reason}
+                                  </div>
+                                  <div className={`text-[10px] ${colors.text} mt-1 font-medium`}>
+                                    {request.status.charAt(0) + request.status.slice(1).toLowerCase()}
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
                         ))}
                       </div>
@@ -1548,6 +1705,6 @@ export function WeeklyCalendar({
           )}
         </div>
       </div>
-    </div>
+    </div >
   );
 }

@@ -19,26 +19,61 @@ interface ShiftTemplate {
   breakMinutes: number;
   color: string;
   position: Position | null;
+  isCore: boolean;
+  location: any | null;
 }
 
 interface TemplateModalProps {
   isOpen: boolean;
   onClose: () => void;
   template?: ShiftTemplate;
+  isAdmin?: boolean;
 }
 
-const colorOptions = [
-  '#3B82F6', // Blue
-  '#10B981', // Green
-  '#EF4444', // Red
-  '#8B5CF6', // Purple
-  '#F59E0B', // Yellow
-  '#EC4899', // Pink
-  '#6366F1', // Indigo
-  '#06B6D4', // Cyan
-];
+const colorCategories = {
+  'Vibrant (Shining)': [
+    '#3B82F6', // Blue
+    '#10B981', // Green
+    '#EF4444', // Red
+    '#8B5CF6', // Purple
+    '#F59E0B', // Yellow
+    '#EC4899', // Pink
+    '#06B6D4', // Cyan
+    '#F97316', // Orange
+  ],
+  'Matte (Soft)': [
+    '#64748B', // Slate
+    '#FB7185', // Rose
+    '#A78BFA', // Violet
+    '#34D399', // Emerald
+    '#60A5FA', // Blue
+    '#FBBF24', // Amber
+    '#A3A3A3', // Neutral
+    '#818CF8', // Indigo
+  ],
+  'Clear (Light)': [
+    '#E2E8F0', // Slate 200
+    '#FECACA', // Red 200
+    '#BFDBFE', // Blue 200
+    '#BBF7D0', // Green 200
+    '#E9D5FF', // Purple 200
+    '#FDE68A', // Amber 200
+    '#FBCFE8', // Pink 200
+    '#BAE6FD', // Cyan 200
+  ],
+  'Dark (Strong)': [
+    '#1E293B', // Slate 800
+    '#991B1B', // Red 800
+    '#1E40AF', // Blue 800
+    '#065F46', // Green 800
+    '#6B21A8', // Purple 800
+    '#92400E', // Amber 800
+    '#111827', // Gray 900
+    '#831843', // Pink 900
+  ]
+};
 
-export function TemplateModal({ isOpen, onClose, template }: TemplateModalProps) {
+export function TemplateModal({ isOpen, onClose, template, isAdmin = false }: TemplateModalProps) {
   const [formData, setFormData] = useState({
     name: '',
     startTime: '',
@@ -46,8 +81,9 @@ export function TemplateModal({ isOpen, onClose, template }: TemplateModalProps)
     breakMinutes: 0,
     positionId: '',
     color: '#3B82F6',
+    isCore: false,
   });
-  
+
   const [positions, setPositions] = useState<Position[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -62,6 +98,7 @@ export function TemplateModal({ isOpen, onClose, template }: TemplateModalProps)
           breakMinutes: template.breakMinutes,
           positionId: template.position?.id || '',
           color: template.color,
+          isCore: template.isCore || false,
         });
       } else {
         setFormData({
@@ -71,6 +108,7 @@ export function TemplateModal({ isOpen, onClose, template }: TemplateModalProps)
           breakMinutes: 30,
           positionId: '',
           color: '#3B82F6',
+          isCore: false,
         });
       }
       fetchPositions();
@@ -82,7 +120,7 @@ export function TemplateModal({ isOpen, onClose, template }: TemplateModalProps)
     try {
       const response = await fetch('/api/positions');
       const data = await response.json();
-      
+
       if (response.ok) {
         setPositions(data.positions || []);
       }
@@ -95,7 +133,7 @@ export function TemplateModal({ isOpen, onClose, template }: TemplateModalProps)
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     if (!formData.name || !formData.startTime || !formData.endTime) {
       toast.error('Please fill in all required fields');
       return;
@@ -165,10 +203,25 @@ export function TemplateModal({ isOpen, onClose, template }: TemplateModalProps)
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="e.g., Morning Shift, Night Shift, Weekend"
+                placeholder="e.g., Morning Shift, Night Shift, Vacation"
                 required
               />
             </div>
+
+            {isAdmin && (
+              <div className="flex items-center gap-2 bg-purple-50 p-4 rounded-lg border border-purple-100">
+                <input
+                  type="checkbox"
+                  id="isCore"
+                  checked={formData.isCore}
+                  onChange={(e) => setFormData({ ...formData, isCore: e.target.checked })}
+                  className="w-4 h-4 text-purple-600 rounded border-gray-300 focus:ring-purple-500"
+                />
+                <label htmlFor="isCore" className="text-sm font-medium text-purple-900 cursor-pointer">
+                  Is Core Template? (Global - Visible to All Locations)
+                </label>
+              </div>
+            )}
 
             <div className="grid md:grid-cols-2 gap-4">
               <div>
@@ -183,7 +236,7 @@ export function TemplateModal({ isOpen, onClose, template }: TemplateModalProps)
                   required
                 />
               </div>
-              
+
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">
                   End Time *
@@ -197,6 +250,11 @@ export function TemplateModal({ isOpen, onClose, template }: TemplateModalProps)
                 />
               </div>
             </div>
+
+            <p className="text-xs text-muted-foreground flex items-center gap-1 -mt-2">
+              <Clock className="w-3 h-3" />
+              <span>Set Start and End time to be the same for 0-hour shifts (e.g., Unpaid Time Off).</span>
+            </p>
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -222,8 +280,8 @@ export function TemplateModal({ isOpen, onClose, template }: TemplateModalProps)
                 value={formData.positionId}
                 onChange={(e) => {
                   const selectedPosition = positions.find(p => p.id === e.target.value);
-                  setFormData({ 
-                    ...formData, 
+                  setFormData({
+                    ...formData,
                     positionId: e.target.value,
                     color: selectedPosition?.color || formData.color
                   });
@@ -244,17 +302,28 @@ export function TemplateModal({ isOpen, onClose, template }: TemplateModalProps)
                 <Palette className="w-4 h-4 inline mr-1" />
                 Color
               </label>
-              <div className="flex gap-2 flex-wrap">
-                {colorOptions.map((color) => (
-                  <button
-                    key={color}
-                    type="button"
-                    onClick={() => setFormData({ ...formData, color })}
-                    className={`w-8 h-8 rounded-full border-2 ${
-                      formData.color === color ? 'border-gray-400' : 'border-gray-200'
-                    }`}
-                    style={{ backgroundColor: color }}
-                  />
+              <div className="space-y-4">
+                {Object.entries(colorCategories).map(([category, colors]) => (
+                  <div key={category}>
+                    <label className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2 block">
+                      {category}
+                    </label>
+                    <div className="flex gap-2 flex-wrap">
+                      {colors.map((color) => (
+                        <button
+                          key={color}
+                          type="button"
+                          onClick={() => setFormData({ ...formData, color })}
+                          className={`w-8 h-8 rounded-full border-2 transition-transform hover:scale-110 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 ${formData.color === color
+                              ? 'border-gray-900 ring-2 ring-gray-300'
+                              : 'border-transparent hover:border-gray-300'
+                            }`}
+                          style={{ backgroundColor: color }}
+                          title={color}
+                        />
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>

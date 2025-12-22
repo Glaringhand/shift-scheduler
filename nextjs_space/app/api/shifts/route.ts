@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
 
     // Try to get session - if no valid session, treat as public request
     const session = await getServerSession(authOptions);
-    
+
     let whereConditions: any = {};
 
     // If there's a valid authenticated session, apply role-based filtering
@@ -27,7 +27,14 @@ export async function GET(request: NextRequest) {
       // If employeeId is explicitly provided, filter by that employee
       // Otherwise, show all employees at their location (for coworker view)
       if (session.user.role === 'EMPLOYEE') {
-        whereConditions.status = 'PUBLISHED';
+        // If employee is viewing their own schedule, show all shifts (including DRAFT)
+        // Otherwise (viewing coworkers), only show PUBLISHED
+        if (employeeId && employeeId === session.user.id) {
+          // No status filter = show all (DRAFT and PUBLISHED)
+        } else {
+          whereConditions.status = 'PUBLISHED';
+        }
+
         if (session.user.locationId) {
           whereConditions.locationId = session.user.locationId;
         }
@@ -73,7 +80,7 @@ export async function GET(request: NextRequest) {
       const start = new Date(weekStart);
       const end = new Date(start);
       end.setDate(end.getDate() + 6);
-      
+
       whereConditions.date = {
         gte: start,
         lte: end,
@@ -148,7 +155,7 @@ export async function GET(request: NextRequest) {
       ],
     });
 
-    return NextResponse.json( shifts );
+    return NextResponse.json(shifts);
   } catch (error) {
     console.error("Error fetching shifts:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

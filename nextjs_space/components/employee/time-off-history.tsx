@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -98,16 +97,15 @@ export function TimeOffHistory() {
     <div className="space-y-6">
       {/* Filters */}
       <div className="flex items-center gap-4">
-        <div className="flex bg-gray-100 rounded-lg p-1">
+        <div className="flex bg-muted rounded-lg p-1">
           {['all', 'pending', 'approved', 'denied'].map((status) => (
             <button
               key={status}
               onClick={() => setFilter(status)}
-              className={`px-4 py-2 text-sm font-medium rounded-md capitalize transition-colors ${
-                filter === status
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-600 hover:text-gray-900'
-              }`}
+              className={`px-4 py-2 text-sm font-medium rounded-md capitalize transition-all ${filter === status
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+                }`}
             >
               {status}
             </button>
@@ -118,12 +116,12 @@ export function TimeOffHistory() {
       {/* Requests List */}
       <div className="space-y-4">
         {requests?.length === 0 ? (
-          <div className="text-center py-12 bg-white rounded-lg border border-gray-200">
-            <Clock className="w-12 h-12 mx-auto mb-4 text-gray-300" />
-            <h3 className="text-lg font-medium text-gray-900 mb-2">No time-off requests</h3>
-            <p className="text-gray-500">
-              {filter === 'all' 
-                ? 'You haven\'t submitted any time-off requests yet' 
+          <div className="text-center py-12 neu-flat rounded-xl">
+            <Clock className="w-12 h-12 mx-auto mb-4 text-muted-foreground opacity-50" />
+            <h3 className="text-lg font-medium text-foreground mb-2">No time-off requests</h3>
+            <p className="text-muted-foreground">
+              {filter === 'all'
+                ? 'You haven\'t submitted any time-off requests yet'
                 : `No ${filter} requests found`}
             </p>
           </div>
@@ -131,63 +129,69 @@ export function TimeOffHistory() {
           requests?.map((request) => (
             <div
               key={request?.id}
-              className="bg-white rounded-lg border border-gray-200 p-6 hover:shadow-md transition-shadow"
+              className="neu-card p-6"
             >
               <div className="flex items-start justify-between mb-4">
                 <div className="flex items-center gap-3">
-                  {getStatusIcon(request?.status || '')}
+                  <div className={`p-2 rounded-full ${getStatusColor(request?.status || '').split(' ')[0]}`}>
+                    {getStatusIcon(request?.status || '')}
+                  </div>
                   <div>
-                    <h4 className="text-lg font-medium text-gray-900">
+                    <h4 className="text-lg font-semibold text-foreground">
                       Time Off Request
                     </h4>
-                    <p className="text-sm text-gray-500">
+                    <p className="text-sm text-muted-foreground">
                       Submitted on {formatDate(new Date(request?.createdAt || ''))}
                     </p>
                   </div>
                 </div>
-                
+
                 <span
-                  className={`px-3 py-1 text-xs font-medium rounded-full border ${getStatusColor(
-                    request?.status || ''
-                  )}`}
+                  className={`neu-badge px-3 py-1 text-xs font-bold rounded-full ${request?.status === 'APPROVED' ? 'text-green-700 bg-green-100' :
+                      request?.status === 'DENIED' ? 'text-red-700 bg-red-100' :
+                        'text-yellow-700 bg-yellow-100'
+                    }`}
                 >
                   {request?.status}
                 </span>
               </div>
 
               <div className="grid md:grid-cols-2 gap-4 mb-4">
-                <div>
-                  <p className="text-sm text-gray-600 mb-1">Date Range</p>
-                  <p className="font-medium">
-                    {formatDate(new Date(request?.startDate || ''))} -{' '}
-                    {formatDate(new Date(request?.endDate || ''))}
-                  </p>
-                  <p className="text-xs text-gray-500 mt-1">
-                    {calculateDays(request?.startDate || '', request?.endDate || '')} day(s)
-                  </p>
+                <div className="neu-pressed p-4 rounded-lg">
+                  <p className="text-xs font-semibold text-muted-foreground mb-1 uppercase tracking-wider">Date Range</p>
+                  <div className="flex items-baseline gap-2">
+                    <p className="font-semibold text-foreground text-lg">
+                      {formatDate(new Date(request?.startDate || ''))} -{' '}
+                      {formatDate(new Date(request?.endDate || ''))}
+                    </p>
+                    <span className="text-xs text-primary font-medium bg-primary/10 px-2 py-0.5 rounded-full">
+                      {calculateDays(request?.startDate || '', request?.endDate || '')} day(s)
+                    </span>
+                  </div>
                 </div>
               </div>
 
               {request?.reason && (
                 <div className="mb-4">
-                  <p className="text-sm text-gray-600 mb-1">Your Reason</p>
-                  <p className="text-gray-900 bg-gray-50 rounded-lg p-3">{request?.reason}</p>
+                  <p className="text-xs font-semibold text-muted-foreground mb-2 uppercase tracking-wider">Your Reason</p>
+                  <p className="text-foreground bg-muted/30 rounded-lg p-3 border border-border/50">
+                    {request?.reason}
+                  </p>
                 </div>
               )}
 
               {request?.adminNotes && (
                 <div className="mb-4">
-                  <p className="text-sm text-gray-600 mb-1 flex items-center gap-1">
-                    <MessageSquare className="w-4 h-4" />
+                  <p className="text-xs font-semibold text-muted-foreground mb-2 flex items-center gap-1 uppercase tracking-wider">
+                    <MessageSquare className="w-3 h-3" />
                     Admin Response
                   </p>
-                  <p className={`rounded-lg p-3 ${
-                    request?.status === 'APPROVED' ? 'bg-green-50 text-green-900' : 
-                    request?.status === 'DENIED' ? 'bg-red-50 text-red-900' : 
-                    'bg-blue-50 text-blue-900'
-                  }`}>
+                  <div className={`rounded-lg p-4 border ${request?.status === 'APPROVED' ? 'bg-green-50/50 border-green-100 text-green-900' :
+                      request?.status === 'DENIED' ? 'bg-red-50/50 border-red-100 text-red-900' :
+                        'bg-blue-50/50 border-blue-100 text-blue-900'
+                    }`}>
                     {request?.adminNotes}
-                  </p>
+                  </div>
                 </div>
               )}
             </div>

@@ -24,23 +24,37 @@ export async function POST(request: NextRequest) {
       }, { status: 400 });
     }
 
-    // For managers, verify they have access to this location
+    // For managers, verify they have access to this location (unless "all" - managers probably shouldn't publish ALL unless they own all, but let's restrict 'all' to Admin for safety or check access)
     if (session.user.role === 'MANAGER') {
+      if (locationId === 'all') {
+        // Simplify: Managers cannot publish "all" global locations unless we check permissions. 
+        // For now, allow "all" only if they really mean "all locations I manage".
+        // But to prevent complexity, let's restriction 'all' to ADMIN for now.
+        return NextResponse.json({ error: "Bulk publish available for Admins only" }, { status: 403 });
+      }
       if (session.user.locationId && session.user.locationId !== locationId) {
         return NextResponse.json({ error: "Unauthorized for this location" }, { status: 403 });
       }
     }
 
     const startDate = new Date(weekStart);
+    // Get the full pay period range (14 days, Sunday to Saturday)
+    const { periodStartDate, periodEndDate } = getPayPeriodInfo(startDate);
+
+    // Determine target locations
+    let targetLocationIds: string[] = [];
+    if (locationId === 'all') {
+      const allLocations = await prisma.location.findMany({ select: { id: true } });
+      targetLocationIds = allLocations.map(l => l.id);
+    } else {
+      targetLocationIds = [locationId];
+    }
 
     if (action === 'publish') {
-      // Get the full pay period range (14 days, Sunday to Saturday)
-      const { periodStartDate, periodEndDate } = getPayPeriodInfo(startDate);
-
-      // Update all shifts for this PAY PERIOD and location to published
+      // Update shifts for ALL target locations
       await prisma.shift.updateMany({
         where: {
-          locationId,
+          locationId: { in: targetLocationIds },
           date: {
             gte: periodStartDate,
             lte: periodEndDate,
@@ -55,62 +69,36 @@ export async function POST(request: NextRequest) {
       const secondWeekStart = new Date(periodStartDate);
       secondWeekStart.setDate(secondWeekStart.getDate() + 7);
 
-      // Upsert schedule records for BOTH weeks in the pay period
-      const schedule1 = await prisma.schedule.upsert({
-        where: { 
-          weekStart_locationId: {
-            weekStart: firstWeekStart,
-            locationId
-          }
-        },
-        update: {
-          status: 'PUBLISHED',
-          publishedAt: new Date(),
-          publishedBy: session.user.id,
-        },
-        create: {
-          weekStart: firstWeekStart,
-          locationId,
-          status: 'PUBLISHED',
-          publishedAt: new Date(),
-          publishedBy: session.user.id,
-        },
-      });
+      // Create/Update Schedule records for EACH location
+      // Using Promise.all for parallel execution
+      await Promise.all(targetLocationIds.flatMap(locId => [
+        prisma.schedule.upsert({
+          where: {
+            weekStart_locationId: { weekStart: firstWeekStart, locationId: locId }
+          },
+          update: { status: 'PUBLISHED', publishedAt: new Date(), publishedBy: session.user.id },
+          create: { weekStart: firstWeekStart, locationId: locId, status: 'PUBLISHED', publishedAt: new Date(), publishedBy: session.user.id },
+        }),
+        prisma.schedule.upsert({
+          where: {
+            weekStart_locationId: { weekStart: secondWeekStart, locationId: locId }
+          },
+          update: { status: 'PUBLISHED', publishedAt: new Date(), publishedBy: session.user.id },
+          create: { weekStart: secondWeekStart, locationId: locId, status: 'PUBLISHED', publishedAt: new Date(), publishedBy: session.user.id },
+        })
+      ]));
 
-      const schedule2 = await prisma.schedule.upsert({
-        where: { 
-          weekStart_locationId: {
-            weekStart: secondWeekStart,
-            locationId
-          }
-        },
-        update: {
-          status: 'PUBLISHED',
-          publishedAt: new Date(),
-          publishedBy: session.user.id,
-        },
-        create: {
-          weekStart: secondWeekStart,
-          locationId,
-          status: 'PUBLISHED',
-          publishedAt: new Date(),
-          publishedBy: session.user.id,
-        },
-      });
-
-      return NextResponse.json({ 
-        message: "Schedule published successfully for entire pay period",
-        schedules: [schedule1, schedule2]
+      return NextResponse.json({
+        message: locationId === 'all'
+          ? "Schedule published for ALL locations"
+          : "Schedule published successfully for entire pay period"
       });
 
     } else if (action === 'unpublish') {
-      // Get the full pay period range (14 days, Sunday to Saturday)
-      const { periodStartDate, periodEndDate } = getPayPeriodInfo(startDate);
-
-      // Update all shifts for this PAY PERIOD and location to draft
+      // Update shifts
       await prisma.shift.updateMany({
         where: {
-          locationId,
+          locationId: { in: targetLocationIds },
           date: {
             gte: periodStartDate,
             lte: periodEndDate,
@@ -120,53 +108,33 @@ export async function POST(request: NextRequest) {
         data: { status: 'DRAFT' },
       });
 
-      // Calculate both week start dates for the pay period
+      // Update Schedule records
       const firstWeekStart = new Date(periodStartDate);
       const secondWeekStart = new Date(periodStartDate);
       secondWeekStart.setDate(secondWeekStart.getDate() + 7);
 
-      // Update schedule records for BOTH weeks in the pay period
-      const schedule1 = await prisma.schedule.upsert({
-        where: { 
-          weekStart_locationId: {
-            weekStart: firstWeekStart,
-            locationId
-          }
-        },
-        update: {
-          status: 'DRAFT',
-          publishedAt: null,
-          publishedBy: null,
-        },
-        create: {
-          weekStart: firstWeekStart,
-          locationId,
-          status: 'DRAFT',
-        },
-      });
+      await Promise.all(targetLocationIds.flatMap(locId => [
+        prisma.schedule.upsert({
+          where: {
+            weekStart_locationId: { weekStart: firstWeekStart, locationId: locId }
+          },
+          update: { status: 'DRAFT', publishedAt: null, publishedBy: null },
+          create: { weekStart: firstWeekStart, locationId: locId, status: 'DRAFT' },
+        }),
+        prisma.schedule.upsert({
+          where: {
+            weekStart_locationId: { weekStart: secondWeekStart, locationId: locId }
+          },
+          update: { status: 'DRAFT', publishedAt: null, publishedBy: null },
+          create: { weekStart: secondWeekStart, locationId: locId, status: 'DRAFT' },
+        })
+      ]));
 
-      const schedule2 = await prisma.schedule.upsert({
-        where: { 
-          weekStart_locationId: {
-            weekStart: secondWeekStart,
-            locationId
-          }
-        },
-        update: {
-          status: 'DRAFT',
-          publishedAt: null,
-          publishedBy: null,
-        },
-        create: {
-          weekStart: secondWeekStart,
-          locationId,
-          status: 'DRAFT',
-        },
-      });
 
-      return NextResponse.json({ 
-        message: "Schedule unpublished successfully for entire pay period",
-        schedules: [schedule1, schedule2]
+      return NextResponse.json({
+        message: locationId === 'all'
+          ? "Schedule unpublished for ALL locations"
+          : "Schedule unpublished successfully for entire pay period"
       });
     }
 
@@ -198,7 +166,7 @@ export async function GET(request: NextRequest) {
     // If weekStart and locationId are provided, return specific schedule
     if (weekStart && locationId) {
       const schedule = await prisma.schedule.findUnique({
-        where: { 
+        where: {
           weekStart_locationId: {
             weekStart: new Date(weekStart),
             locationId
@@ -214,16 +182,16 @@ export async function GET(request: NextRequest) {
         }
       });
 
-      return NextResponse.json( schedule ? [schedule] : [] );
+      return NextResponse.json(schedule ? [schedule] : []);
     }
 
     // Otherwise, return all schedules (with optional filters)
     const whereConditions: any = {};
-    
+
     if (weekStart) {
       whereConditions.weekStart = new Date(weekStart);
     }
-    
+
     if (locationId) {
       whereConditions.locationId = locationId;
     }

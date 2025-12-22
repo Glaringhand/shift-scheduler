@@ -1,22 +1,23 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Calendar, Clock, CheckCircle, AlertCircle } from 'lucide-react';
 import { useSession } from 'next-auth/react';
+import {
+  Clock,
+  Calendar,
+  AlertCircle
+} from 'lucide-react';
+import { getWeekDates, getPayPeriodDates, getMonthWeeks } from '@/lib/utils';
 
-interface EmployeeStats {
-  thisWeekHours: number;
-  thisMonthHours: number;
-  upcomingShifts: number;
-  pendingRequests: number;
+interface EmployeeStatsProps {
+  currentDate?: Date;
+  viewRange?: 'week' | 'payPeriod' | 'month';
 }
 
-export function EmployeeStats() {
-  const { data: session } = useSession() || {};
-  const [stats, setStats] = useState<EmployeeStats>({
-    thisWeekHours: 0,
-    thisMonthHours: 0,
+export function EmployeeStats({ currentDate = new Date(), viewRange = 'week' }: EmployeeStatsProps) {
+  const { data: session } = useSession();
+  const [stats, setStats] = useState({
+    periodHours: 0,
     upcomingShifts: 0,
     pendingRequests: 0,
   });
@@ -25,15 +26,31 @@ export function EmployeeStats() {
   useEffect(() => {
     const fetchStats = async () => {
       try {
+        setLoading(true);
         const today = new Date();
-        const weekStart = new Date(today);
-        weekStart.setDate(today.getDate() - today.getDay());
-        
-        const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
 
+        // Determine date range based on viewRange and currentDate
+        let startDate: Date;
+        let endDate: Date;
+
+        if (viewRange === 'month') {
+          startDate = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
+          endDate = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0);
+        } else if (viewRange === 'payPeriod') {
+          const dates = getPayPeriodDates(currentDate);
+          startDate = dates[0];
+          endDate = dates[dates.length - 1];
+        } else {
+          // Default to week
+          const dates = getWeekDates(currentDate);
+          startDate = dates[0];
+          endDate = dates[6];
+        }
+
+        // Fetch shifts for the calculated range
         const [shiftsRes, requestsRes] = await Promise.all([
-          fetch(`/api/shifts?weekStart=${weekStart.toISOString().split('T')[0]}`),
-          fetch('/api/time-off?status=pending'),
+          fetch(`/api/shifts?startDate=${startDate.toISOString().split('T')[0]}&endDate=${endDate.toISOString().split('T')[0]}&employeeId=${session?.user?.id}`),
+          fetch('/api/time-off?status=PENDING&employeeId=' + session?.user?.id),
         ]);
 
         const [shiftsData, requestsData] = await Promise.all([
@@ -41,25 +58,22 @@ export function EmployeeStats() {
           requestsRes.json(),
         ]);
 
-        // Calculate stats
-        const shifts = shiftsData.shifts || [];
-        const thisWeekShifts = shifts.filter((shift: any) => {
-          const shiftDate = new Date(shift.date);
-          return shiftDate >= weekStart;
-        });
+        const shifts = Array.isArray(shiftsData) ? shiftsData : (shiftsData.shifts || []);
 
-        const thisWeekHours = thisWeekShifts.reduce((total: number, shift: any) => {
-          return total + (shift.totalHours || 0);
-        }, 0);
+        // Calculate Period Hours (Total hours in the view)
+        const periodHours = shifts.reduce((acc: number, shift: any) => acc + (shift.totalHours || 0), 0);
 
+        // Calculate Upcoming Shifts (Shifts in the view that are in the future relative to NOW)
+        // User requested: "upcoming shif sould show the rest of the shift based on the day that we are and the view"
+        // So we filter shifts in the current view that are >= today.
         const upcomingShifts = shifts.filter((shift: any) => {
           const shiftDate = new Date(shift.date);
-          return shiftDate >= today;
+          const shiftEnd = new Date(shift.date + 'T' + shift.endTime);
+          return shiftEnd > today;
         }).length;
 
         setStats({
-          thisWeekHours: thisWeekHours,
-          thisMonthHours: thisWeekHours, // Simplified - in real app would calculate monthly
+          periodHours,
           upcomingShifts,
           pendingRequests: requestsData.timeOffRequests?.length || 0,
         });
@@ -73,84 +87,63 @@ export function EmployeeStats() {
     if (session?.user) {
       fetchStats();
     }
-  }, [session]);
+  }, [session, currentDate, viewRange]);
 
-  const statCards = [
-    {
-      title: 'This Week\'s Hours',
-      value: `${stats.thisWeekHours.toFixed(1)}h`,
-      icon: Clock,
-      color: 'blue',
-    },
-    {
-      title: 'This Month\'s Hours',
-      value: `${stats.thisMonthHours.toFixed(1)}h`,
-      icon: Calendar,
-      color: 'green',
-    },
-    {
-      title: 'Upcoming Shifts',
-      value: stats.upcomingShifts,
-      icon: CheckCircle,
-      color: 'purple',
-    },
-    {
-      title: 'Pending Requests',
-      value: stats.pendingRequests,
-      icon: AlertCircle,
-      color: 'yellow',
-    },
-  ];
-
-  const getColorClasses = (color: string) => {
-    const colors = {
-      blue: 'bg-blue-50 text-blue-600 border-blue-200',
-      green: 'bg-green-50 text-green-600 border-green-200',
-      yellow: 'bg-yellow-50 text-yellow-600 border-yellow-200',
-      purple: 'bg-purple-50 text-purple-600 border-purple-200',
-    };
-    return colors[color as keyof typeof colors] || colors.blue;
+  const getPeriodLabel = () => {
+    if (viewRange === 'month') return "This Month's Hours";
+    if (viewRange === 'payPeriod') return "Pay Period Hours";
+    return "This Week's Hours";
   };
 
-  if (loading) {
-    return (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 animate-pulse">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="h-4 bg-gray-200 rounded w-24 mb-2"></div>
-                <div className="h-8 bg-gray-200 rounded w-16"></div>
-              </div>
-              <div className="h-12 w-12 bg-gray-200 rounded-lg"></div>
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-      {statCards.map((stat) => {
-        const Icon = stat.icon;
-        return (
-          <div
-            key={stat.title}
-            className="bg-white rounded-xl shadow-sm border border-gray-200 p-6 hover:shadow-md transition-shadow"
-          >
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-gray-600 mb-1">{stat.title}</p>
-                <p className="text-3xl font-bold text-gray-900">{stat.value}</p>
-              </div>
-              <div className={`w-12 h-12 rounded-lg border flex items-center justify-center ${getColorClasses(stat.color)}`}>
-                <Icon className="w-6 h-6" />
-              </div>
-            </div>
-          </div>
-        );
-      })}
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+      {/* Period Hours */}
+      <div className="neu-card p-6 flex items-center gap-4">
+        <div className="w-12 h-12 rounded-full bg-blue-100 dark:bg-blue-500/20 flex items-center justify-center text-blue-600 dark:text-blue-400">
+          <Clock className="w-6 h-6" />
+        </div>
+        <div>
+          <p className="text-sm font-medium text-muted-foreground">
+            {getPeriodLabel()}
+          </p>
+          <p className="text-2xl font-bold text-foreground">
+            {loading ? '...' : stats.periodHours.toFixed(1)}
+          </p>
+        </div>
+      </div>
+
+      {/* Upcoming Shifts */}
+      <div className="neu-card p-6 flex items-center gap-4">
+        <div className="w-12 h-12 rounded-full bg-green-100 dark:bg-green-500/20 flex items-center justify-center text-green-600 dark:text-green-400">
+          <Calendar className="w-6 h-6" />
+        </div>
+        <div>
+          <p className="text-sm font-medium text-muted-foreground">
+            Upcoming Shifts
+          </p>
+          <p className="text-2xl font-bold text-foreground">
+            {loading ? '...' : stats.upcomingShifts}
+          </p>
+          <p className="text-xs text-muted-foreground mt-1">
+            In selected view
+          </p>
+        </div>
+      </div>
+
+      {/* Pending Requests */}
+      <div className="neu-card p-6 flex items-center gap-4">
+        <div className="w-12 h-12 rounded-full bg-orange-100 dark:bg-orange-500/20 flex items-center justify-center text-orange-600 dark:text-orange-400">
+          <AlertCircle className="w-6 h-6" />
+        </div>
+        <div>
+          <p className="text-sm font-medium text-muted-foreground">
+            Pending Requests
+          </p>
+          <p className="text-2xl font-bold text-foreground">
+            {loading ? '...' : stats.pendingRequests}
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

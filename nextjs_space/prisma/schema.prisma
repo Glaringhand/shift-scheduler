@@ -1,7 +1,6 @@
 generator client {
     provider = "prisma-client-js"
     binaryTargets = ["native", "linux-musl-arm64-openssl-3.0.x"]
-    output = "/home/ubuntu/shift_scheduler/nextjs_space/node_modules/.prisma/client"
 }
 
 datasource db {
@@ -70,6 +69,7 @@ model Location {
   shifts      Shift[]
   schedules   Schedule[]
   accessGrants UserLocationAccess[]
+  shiftTemplates ShiftTemplate[]
 
   @@index([isActive])
 }
@@ -145,8 +145,11 @@ model ShiftTemplate {
   breakMinutes Int      @default(0)
   color        String   @default("#3B82F6")
   isActive     Boolean  @default(true)
+  isCore       Boolean  @default(false) // Core templates are visible to all locations
   
   // Relations
+  locationId   String?  // Null for core/global templates
+  location     Location? @relation(fields: [locationId], references: [id], onDelete: Cascade)
   positionId   String?
   position     Position? @relation(fields: [positionId], references: [id], onDelete: SetNull)
   
@@ -154,6 +157,8 @@ model ShiftTemplate {
   updatedAt    DateTime @updatedAt
 
   @@index([isActive])
+  @@index([locationId])
+  @@index([isCore])
 }
 
 model Shift {

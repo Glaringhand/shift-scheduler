@@ -3,30 +3,40 @@
 'use client';
 
 import { signOut, useSession } from 'next-auth/react';
-import { 
-  Calendar, 
-  LogOut, 
-  User, 
+import {
+  Calendar,
+  LogOut,
+  User,
   Settings,
   Bell,
   Menu,
-  X
+  X,
+  Moon,
+  Sun
 } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { useTheme } from 'next-themes';
 
 export function Header() {
   const { data: session } = useSession() || {};
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [notificationCount, setNotificationCount] = useState(0);
+  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
   const router = useRouter();
 
   const isEmployee = session?.user?.role === 'EMPLOYEE';
 
+  // Prevent hydration mismatch
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   // Fetch notification count for employees
   useEffect(() => {
     if (!isEmployee) return;
-    
+
     const fetchNotifications = async () => {
       try {
         const response = await fetch('/api/time-off');
@@ -46,7 +56,7 @@ export function Header() {
         console.error('Error fetching notifications:', error);
       }
     };
-    
+
     fetchNotifications();
     // Refresh every 60 seconds
     const interval = setInterval(fetchNotifications, 60000);
@@ -63,19 +73,38 @@ export function Header() {
     }
   };
 
+  const toggleTheme = () => {
+    setTheme(theme === 'dark' ? 'light' : 'dark');
+  };
+
   return (
     <header className="neu-flat border-b border-border/50 sticky top-0 z-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           {/* Logo and Title */}
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 neu-raised rounded-xl flex items-center justify-center">
-                <Calendar className="w-5 h-5 text-primary" />
+          {/* Logo and Title */}
+          <div className="flex items-center gap-4 relative">
+            <div className="flex items-center">
+              {/* Floating Logo Container */}
+              <div className="absolute top-0 left-0 w-28 h-28 z-50 transform -translate-y-2 transition-transform hover:scale-105 filter drop-shadow-2xl">
+                <img
+                  src="/st_logo_final.png"
+                  alt="ShiftIt Logo"
+                  className="w-full h-full object-contain"
+                />
               </div>
-              <h1 className="text-xl font-bold text-foreground hidden sm:block">
-                Shift Scheduler
-              </h1>
+
+              {/* Spacer for Title (pushing it right) */}
+              <div className="ml-36 pt-2">
+                <h1 className="text-4xl font-black italic tracking-[0.2em] uppercase filter drop-shadow-lg transform skew-x-[-10deg]">
+                  <span className="bg-clip-text text-transparent bg-gradient-to-b from-gray-700 via-gray-800 to-black dark:from-white dark:via-gray-200 dark:to-gray-400">
+                    SHIFT
+                  </span>
+                  <span className="ml-4 bg-clip-text text-transparent bg-gradient-to-r from-blue-600 to-purple-700 dark:from-blue-400 dark:to-purple-500">
+                    IT
+                  </span>
+                </h1>
+              </div>
             </div>
           </div>
 
@@ -98,7 +127,18 @@ export function Header() {
 
             {/* Actions */}
             <div className="flex items-center gap-2">
-              <button 
+              <button
+                onClick={toggleTheme}
+                className="neu-button p-2.5 text-muted-foreground hover:text-primary transition-colors duration-200"
+                title={theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+              >
+                {mounted && theme === 'dark' ? (
+                  <Sun className="w-5 h-5" />
+                ) : (
+                  <Moon className="w-5 h-5" />
+                )}
+              </button>
+              <button
                 onClick={handleNotificationClick}
                 className="neu-button p-2.5 text-muted-foreground hover:text-primary relative"
               >
@@ -115,6 +155,8 @@ export function Header() {
               <button
                 onClick={handleSignOut}
                 className="neu-button p-2.5 text-muted-foreground hover:text-destructive"
+                title="Sign Out"
+                type="button"
               >
                 <LogOut className="w-5 h-5" />
               </button>
@@ -146,9 +188,28 @@ export function Header() {
                 </p>
               </div>
             </div>
-            
+
+            <div className="flex gap-2 mb-2">
+              <button
+                onClick={toggleTheme}
+                className="flex-1 neu-button flex items-center justify-center gap-2 p-3 text-foreground"
+              >
+                {mounted && theme === 'dark' ? (
+                  <>
+                    <Sun className="w-4 h-4" />
+                    <span className="text-sm">Light Mode</span>
+                  </>
+                ) : (
+                  <>
+                    <Moon className="w-4 h-4" />
+                    <span className="text-sm">Dark Mode</span>
+                  </>
+                )}
+              </button>
+            </div>
+
             <div className="flex gap-2">
-              <button 
+              <button
                 onClick={handleNotificationClick}
                 className="flex-1 neu-button flex items-center justify-center gap-2 p-3 text-foreground relative"
               >

@@ -9,18 +9,21 @@ import { EmployeeModal } from '@/components/admin/employee-modal';
 import { TimeOffRequests } from '@/components/admin/time-off-requests';
 import { QuickStats } from '@/components/admin/quick-stats';
 import { TemplateManagement } from '@/components/admin/template-management';
+import { LocationManagement } from '@/components/admin/location-management';
+import { PositionManagement } from '@/components/admin/position-management';
 import toast from 'react-hot-toast';
 import Image from 'next/image';
-import { 
-  Calendar, 
-  Users, 
-  Clock, 
+import {
+  Calendar,
+  Users,
+  Clock,
   Plus,
   Filter,
   FileText,
   Edit,
   UserCircle,
   MapPin,
+  Briefcase,
 } from 'lucide-react';
 import { useSession } from 'next-auth/react';
 
@@ -112,7 +115,7 @@ export function AdminDashboard() {
       if (response.ok) {
         const data = await response.json();
         setLocations(data);
-        
+
         // Set initial location based on user role
         if (data.length > 0) {
           if (session?.user?.role === 'MANAGER' && session?.user?.locationId) {
@@ -142,7 +145,7 @@ export function AdminDashboard() {
       if (selectedLocation && selectedLocation !== 'all') {
         url += `?locationId=${selectedLocation}`;
       }
-      
+
       const response = await fetch(url);
       if (response.ok) {
         const data = await response.json();
@@ -224,12 +227,16 @@ export function AdminDashboard() {
     { id: 'templates', label: 'Shift Templates', icon: FileText },
     { id: 'employees', label: 'Employees', icon: Users },
     { id: 'requests', label: 'Time-off Requests', icon: Clock },
+    ...(session?.user?.role === 'ADMIN' ? [
+      { id: 'locations', label: 'Locations', icon: MapPin },
+      { id: 'positions', label: 'Positions', icon: Briefcase }
+    ] : []),
   ];
 
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      
+
       <div className="w-full px-4 sm:px-6 lg:px-8 py-8">
         {/* Quick Stats */}
         <QuickStats />
@@ -237,18 +244,17 @@ export function AdminDashboard() {
         {/* Navigation Tabs */}
         <div className="neu-card mb-6">
           <div className="border-b border-border/50">
-            <nav className="flex space-x-8 px-6" aria-label="Tabs">
+            <nav className="flex space-x-8 px-6 overflow-x-auto" aria-label="Tabs">
               {tabs.map((tab) => {
                 const Icon = tab.icon;
                 return (
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`${
-                      activeTab === tab.id
-                        ? 'border-primary text-primary'
-                        : 'border-transparent text-muted-foreground hover:text-foreground hover:border-muted'
-                    } whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 transition-colors`}
+                    className={`${activeTab === tab.id
+                      ? 'border-primary text-primary'
+                      : 'border-transparent text-muted-foreground hover:text-foreground hover:border-muted'
+                      } whitespace-nowrap py-4 px-1 border-b-2 font-medium text-sm flex items-center gap-2 transition-colors`}
                   >
                     <Icon className="w-4 h-4" />
                     {tab.label}
@@ -322,7 +328,7 @@ export function AdminDashboard() {
                               </select>
                             </div>
                           </div>
-                          
+
                           <button
                             onClick={() => setShiftModal({ isOpen: true })}
                             className="neu-button text-primary px-4 py-2 flex items-center gap-2"
@@ -354,6 +360,14 @@ export function AdminDashboard() {
 
             {activeTab === 'templates' && (
               <TemplateManagement />
+            )}
+
+            {activeTab === 'locations' && (
+              <LocationManagement />
+            )}
+
+            {activeTab === 'positions' && (
+              <PositionManagement />
             )}
 
             {activeTab === 'employees' && (
@@ -464,11 +478,11 @@ export function AdminDashboard() {
 }
 
 // Employee Card Component
-function EmployeeCard({ 
-  employee, 
-  onEdit 
-}: { 
-  employee: Employee; 
+function EmployeeCard({
+  employee,
+  onEdit
+}: {
+  employee: Employee;
   onEdit: (employee: Employee) => void;
 }) {
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
@@ -489,7 +503,7 @@ function EmployeeCard({
         }
       }
     };
-    
+
     loadPhoto();
   }, [employee.profilePhoto]);
 
@@ -540,36 +554,35 @@ function EmployeeCard({
                 <span className="font-medium">{employee.employeeNumber}</span>
               </div>
             )}
-            
+
             {/* Role Badge */}
             {employee.role && (
               <div className="flex items-center gap-2">
-                <span 
-                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                    employee.role === 'ADMIN' 
-                      ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400'
-                      : employee.role === 'MANAGER'
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${employee.role === 'ADMIN'
+                    ? 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400'
+                    : employee.role === 'MANAGER'
                       ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
                       : 'bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-400'
-                  }`}
+                    }`}
                 >
                   {employee.role === 'ADMIN' ? 'Administrator' : employee.role === 'MANAGER' ? 'Team Lead' : 'Employee'}
                 </span>
               </div>
             )}
-            
+
             {employee.location && (
               <div className="flex items-center gap-1 text-xs text-muted-foreground">
                 <MapPin className="w-3 h-3" />
                 <span>{employee.location.name}</span>
               </div>
             )}
-            
+
             {employee.position ? (
               <div className="inline-flex items-center gap-2 px-2 py-1 rounded-md text-xs font-medium"
-                style={{ 
+                style={{
                   backgroundColor: `${employee.position.color}20`,
-                  color: employee.position.color 
+                  color: employee.position.color
                 }}
               >
                 {employee.position.name}
@@ -590,11 +603,10 @@ function EmployeeCard({
           {/* Status Badge */}
           {employee.isActive !== undefined && (
             <div className="mt-3">
-              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${
-                employee.isActive 
-                  ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
-                  : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400'
-              }`}>
+              <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium ${employee.isActive
+                ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
+                : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400'
+                }`}>
                 {employee.isActive ? 'Active' : 'Inactive'}
               </span>
             </div>
