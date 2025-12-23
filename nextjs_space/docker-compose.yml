@@ -1,0 +1,51 @@
+version: '3.9'
+
+services:
+  shift-app:
+    container_name: shift-scheduler-app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      # Database connection string (points to the 'db' service)
+      - DATABASE_URL=postgresql://postgres:shift_secure_password@db:5432/shift_db
+      
+      # NextAuth configuration
+      # GENERATE A REAL SECRET FOR PRODUCTION! Run: openssl rand -base64 32
+      - NEXTAUTH_SECRET=changeme_production_secret_key_12345
+      - NEXTAUTH_URL=http://localhost:3000 # Update this to your public domain (e.g., https://shift.yourdomain.com)
+
+      # AWS S3 Configuration (Existing variables preserved but need to be filled)
+      - AWS_BUCKET_NAME=${AWS_BUCKET_NAME}
+      - AWS_FOLDER_PREFIX=${AWS_FOLDER_PREFIX}
+      - AWS_REGION=${AWS_REGION}
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY}
+    depends_on:
+      - db
+    networks:
+      - shift-network
+
+  db:
+    container_name: shift-scheduler-db
+    image: postgres:15-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=shift_secure_password
+      - POSTGRES_DB=shift_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - shift-network
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  shift-network:
+    driver: bridge
